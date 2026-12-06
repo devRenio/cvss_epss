@@ -456,10 +456,54 @@
       flex: 1;
       min-height: 0;
       display: grid;
-      grid-template-columns: 1.15fr 1fr;
+      grid-template-columns: 0.68fr 1.32fr;
       gap: 16px;
-      padding: 16px 18px;
+      padding: 14px 18px;
+      overflow: hidden;
+    }
+    .rc-script-view {
+      flex: 1;
+      min-height: 0;
       overflow-y: auto;
+      background: #0B1120;
+      border: 1px solid #263248;
+      border-radius: 10px;
+      padding: 22px 26px;
+      color: #F1F5F9;
+      font-size: var(--rc-script-size, 22px);
+      line-height: 1.78;
+      word-break: keep-all;
+      user-select: text;
+    }
+    .rc-script-view p {
+      margin-bottom: 16px;
+    }
+    .rc-script-view p:last-child {
+      margin-bottom: 0;
+    }
+    .rc-kw {
+      color: #FDE047;
+      font-weight: 800;
+      background: rgba(250, 204, 21, 0.14);
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    .rc-cue {
+      display: inline-block;
+      font-size: 0.72em;
+      font-weight: 800;
+      color: #93C5FD;
+      background: rgba(59, 130, 246, 0.22);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      padding: 1px 8px;
+      border-radius: 5px;
+      margin-right: 6px;
+      vertical-align: 2px;
+    }
+    .rc-mini-previews {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
     .rc-panel {
       background: #111827;
@@ -658,38 +702,47 @@
       </div>
     </header>
     <div class="rc-main">
-      <div class="rc-panel">
+      <div class="rc-panel" style="overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:14px;color:#93B4FF;" id="rcCurLabel">현재 슬라이드 1 / 24</strong>
-          <span style="font-size:12.5px;color:#94A3B8;" id="rcAckLabel">강의실 PC 동기화 대기</span>
+          <strong style="font-size:13.5px;color:#93B4FF;" id="rcCurLabel">현재 슬라이드 1 / 24</strong>
+          <span style="font-size:12px;color:#94A3B8;" id="rcAckLabel">동기화 대기</span>
         </div>
         <div class="rc-preview-box" id="rcCurBox"><div class="rc-preview-scaler" id="rcCurScaler"></div></div>
         <div class="rc-nav-row">
-          <button type="button" class="rc-big-btn" id="rcPrevBtn">← 이전</button>
-          <span id="rcCounter" style="font-family:var(--font-mono);font-size:20px;font-weight:800;min-width:74px;text-align:center;">1 / 24</span>
-          <button type="button" class="rc-big-btn primary" id="rcNextBtn">다음 →</button>
+          <button type="button" class="rc-big-btn" id="rcPrevBtn" style="height:48px;font-size:16px;">← 이전</button>
+          <span id="rcCounter" style="font-family:var(--font-mono);font-size:18px;font-weight:800;min-width:68px;text-align:center;">1 / 24</span>
+          <button type="button" class="rc-big-btn primary" id="rcNextBtn" style="height:48px;font-size:16px;">다음 →</button>
         </div>
         <div class="rc-sim-bar" id="rcSimBar">
-          <div style="font-size:13px;font-weight:800;color:#FCD34D;">⚡ 11번 슬라이드 원격 시뮬레이터 제어 (강의실 PC 실시간 반영)</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="ctrl-btn" data-rc-sim="cvss">① CVSS 순</button>
-            <button type="button" class="ctrl-btn" data-rc-sim="epss">② EPSS 순</button>
-            <button type="button" class="ctrl-btn active" data-rc-sim="combo">③ 결합</button>
-            <button type="button" class="ctrl-btn" data-rc-sim="reset">초기화</button>
+          <div style="font-size:12.5px;font-weight:800;color:#FCD34D;">⚡ 11번 원격 시뮬레이터 (클릭 시 강의실 반영)</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="ctrl-btn" data-rc-sim="cvss" style="height:30px;font-size:12.5px;">① CVSS</button>
+            <button type="button" class="ctrl-btn" data-rc-sim="epss" style="height:30px;font-size:12.5px;">② EPSS</button>
+            <button type="button" class="ctrl-btn active" data-rc-sim="combo" style="height:30px;font-size:12.5px;">③ 결합</button>
+            <button type="button" class="ctrl-btn" data-rc-sim="reset" style="height:30px;font-size:12.5px;">초기화</button>
           </div>
         </div>
-      </div>
-      <div class="rc-panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong style="font-size:14px;color:#94A3B8;">다음 슬라이드 미리보기</strong>
-          <span style="font-size:12.5px;color:#64748B;" id="rcNextTitle">-</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+          <strong style="font-size:12.5px;color:#94A3B8;">다음 슬라이드</strong>
+          <span style="font-size:12px;color:#64748B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:68%;" id="rcNextTitle">-</span>
         </div>
-        <div class="rc-preview-box" id="rcNextBox" style="max-height:220px;"><div class="rc-preview-scaler" id="rcNextScaler"></div></div>
-        <div style="font-size:13.5px;font-weight:700;color:#93B4FF;margin-top:4px;">발표 메모 (현재 슬라이드)</div>
-        <textarea class="rc-notes-area" id="rcNotesArea" placeholder="발표 메모..."></textarea>
+        <div class="rc-preview-box" id="rcNextBox"><div class="rc-preview-scaler" id="rcNextScaler"></div></div>
+      </div>
+
+      <div class="rc-panel" style="min-height:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:15.5px;color:#FDE047;">📖 발표 대본 (키워드 강조)</strong>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="ctrl-btn" id="rcFontDownBtn" style="height:28px;padding:0 9px;font-size:12.5px;">A-</button>
+            <button type="button" class="ctrl-btn" id="rcFontUpBtn" style="height:28px;padding:0 9px;font-size:12.5px;">A+</button>
+            <button type="button" class="ctrl-btn" id="rcEditScriptBtn" style="height:28px;padding:0 10px;font-size:12.5px;">대본 수정</button>
+          </div>
+        </div>
+        <div class="rc-script-view" id="rcScriptView"></div>
+        <textarea class="rc-notes-area" id="rcNotesArea" style="display:none;font-size:18px;" placeholder="발표 대본... (**키워드**로 강조)"></textarea>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input type="text" class="rm-inp" id="rcFirebaseUrl" placeholder="(선택) Firebase DB URL (강의실 PC와 동일하게 입력)" style="font-size:12px;height:32px;flex:1;" />
-          <button type="button" class="ctrl-btn" id="rcConnectBtn" style="height:32px;font-size:12px;">적용</button>
+          <input type="text" class="rm-inp" id="rcFirebaseUrl" placeholder="Firebase DB URL (기본 내장됨)" style="font-size:11.5px;height:28px;flex:1;opacity:0.75;" />
+          <button type="button" class="ctrl-btn" id="rcConnectBtn" style="height:28px;font-size:11.5px;">적용</button>
         </div>
       </div>
     </div>
@@ -717,7 +770,7 @@
       "title": "데이터로 검증한\n보안 취약점 패치 우선순위",
       "subtitle": "CVSS · EPSS · 결합 방식의 실제 공격 방어력 비교",
       "metaText": "소프트웨어학과 · 공은호, 남윤지",
-      "notes": "안녕하세요, 팀 Ventura의 공은호, 남윤지입니다. 오늘은 데이터로 검증한 보안 취약점 패치 우선순위를 주제로 발표하겠습니다."
+      "notes": "안녕하세요, 소프트웨어학과 **팀 Ventura** 공은호, 남윤지입니다.\n오늘 발표 주제는 **데이터로 검증한 보안 취약점 패치 우선순위**입니다.\n현업에서 널리 쓰이는 **CVSS**, 최근 주목받는 **EPSS**, 그리고 두 지표를 합친 **결합 방식** 중 어떤 기준이 실제 해킹을 가장 잘 막아내는지 14개월 데이터로 비교한 결과를 말씀드리겠습니다."
     },
     {
       "id": "s02",
@@ -743,7 +796,7 @@
         "pill": "개념 구분",
         "text": "**CSRF · XSS**는 공격의 ‘유형’, **CVE**는 개별 결함 사례이며, **CVSS**는 각 CVE마다 매겨지는 0~10점 점수입니다."
       },
-      "notes": "수업에서 배운 CSRF, XSS 같은 취약점 유형에서 출발해, 실제 개별 결함 사례인 CVE와 그 점수인 CVSS의 실효성에 의문을 갖게 되었습니다."
+      "notes": "이 주제는 보안 전공 수업에서 **CSRF, XSS** 같은 취약점의 원리를 배우면서 시작했습니다.\n이후 실제 소프트웨어에서 결함이 발견되면 개별 사례마다 **CVE 번호**가 붙고, 그 CVE마다 0~10점의 위험 점수인 **CVSS**가 매겨진다는 걸 알게 됐습니다.\n[질문] 여기서 한 가지 의문이 들었습니다. **CVSS 점수가 높은 취약점이 실제로도 해커에게 더 많이 공격당할까요?**"
     },
     {
       "id": "s03",
@@ -783,7 +836,7 @@
           "analogy": "핵심: 실험의 정답지"
         }
       ],
-      "notes": "발표의 세 가지 기준입니다. CVSS는 피해 크기, EPSS는 30일 내 공격 확률, KEV는 실제 해킹이 확인된 정답지입니다."
+      "notes": "발표를 이해하는 데 꼭 필요한 **세 가지 기준**만 먼저 짚고 넘어가겠습니다.\n첫째, **CVSS**는 0~10점의 **심각도 점수**입니다. 뚫렸을 때 피해가 얼마나 큰지, 이론적 공격 조건이 얼마나 쉬운지를 최초 공개 시점에 고정 평가합니다.\n둘째, **EPSS**는 0~100%의 **실제 공격 확률**입니다. 국제 보안단체 FIRST가 공격 코드 공개 여부나 실시간 위협 신호를 반영해, **앞으로 30일 안에 해킹에 쓰일 확률**을 매일 새로 계산합니다.\n셋째, **KEV**는 미국 사이버보안청(CISA)이 **실제 해킹에 쓰였다는 증거를 확인한 공식 명단**입니다. 우리 실험에서 **정답지** 역할을 합니다."
     },
     {
       "id": "s03b",
@@ -813,7 +866,7 @@
         "pill": "KEV · 정답지",
         "text": "이 중 실제로 해킹당해 공식 명단에 오른 취약점이 **KEV**입니다. 우리는 **CVSS**와 **EPSS** 중 누가 KEV를 더 잘 맞히는지 비교합니다."
       },
-      "notes": "가상 사례 A와 B입니다. 피해 크기(CVSS)와 당장 공격당할 확률(EPSS)은 다를 수 있으며, 실제 해킹 여부(KEV)로 두 기준을 채점합니다."
+      "notes": "[질문] 잠깐 가상의 사례 두 개를 비교해 보겠습니다. 지금 **시간이 딱 하나뿐이라면, 취약점 A와 B 중 무엇부터 고치시겠습니까?**\n왼쪽 **취약점 A**는 **CVSS 9.8점**으로 뚫리면 치명적이지만, 공격 조건이 까다롭고 공격 도구도 없어 **EPSS가 1%**에 불과합니다.\n반면 오른쪽 **취약점 B**는 **CVSS 7.5점**으로 피해는 조금 덜하지만, 공격 코드가 이미 풀려 **EPSS가 85%**입니다. 당장 내일이라도 뚫릴 수 있는 상태죠.\n이 중 실제로 해킹당해 공식 명단에 올라오는 것이 바로 **KEV(정답지)**입니다. 뒤의 모든 실험은 이 **A와 B의 싸움**을 15만 개 데이터로 확장한 것입니다."
     },
     {
       "id": "s04",
@@ -839,7 +892,7 @@
           "body": "데이터로 방어력을 검증해 **기업이 바로 쓸 수 있는 우선순위 기준**을 제안합니다."
         }
       ],
-      "notes": "여력이 충분한 대기업이라도 운영 안정성 때문에 동시 패치는 불가능하므로, 무엇을 먼저 막느냐의 순서 자체가 핵심입니다."
+      "notes": "[배경] 여기서 중요한 전제가 있습니다. 단순히 인력이 부족한 회사만의 문제가 아닙니다.\n**모든 취약점을 고칠 역량이 있는 대기업이라도**, 패치마다 **호환성 검증과 서비스 중단(다운타임)** 리스크가 따르기 때문에 수만 건을 **동시에 패치할 수는 없습니다.**\n그런데 공격자는 기업이 패치를 마칠 때까지 기다려 주지 않습니다. 결국 **무엇을 먼저 막느냐의 대응 순서** 자체가 보안 성과를 가릅니다.\n그래서 우리는 기존 관행인 **CVSS 순**이 정말 최선인지 데이터로 검증하고, 기업이 바로 쓸 수 있는 우선순위 기준을 찾고자 했습니다."
     },
     {
       "id": "s05",
@@ -862,7 +915,7 @@
         }
       ],
       "conclusion": "→ ‘원인 분석’에서 ‘패치 우선순위 검증’으로 방향을 전환했습니다.",
-      "notes": "초기 원인 분석 주제의 한계를 넘어, 현업에 직접 도움이 되는 패치 우선순위 검증으로 주제를 좁혔습니다."
+      "notes": "처음에는 ‘같은 점수인데 왜 어떤 건 공격당하고 어떤 건 안 당할까’라는 **원인 분석**으로 시작했습니다.\n하지만 제조사마다 패치 날짜 형식이 제각각이라 수만 건 수집이 불가능했고, 현장 입장에서는 원인보다 **“그래서 무엇을 먼저 고쳐야 하는가”**가 훨씬 직접적인 질문이었습니다.\n그래서 **원인 분석에서 패치 우선순위 검증**으로 방향을 명확히 전환했습니다."
     },
     {
       "id": "s06",
@@ -878,7 +931,7 @@
         "② EPSS(확률) 순",
         "③ 결합(7점↑ + 확률)"
       ],
-      "notes": "첫 장에서 제시한 패치 우선순위를 검증하기 위해, 먼저 대응할 1%·5%·10% 구간에서 세 가지 정렬 기준을 비교합니다."
+      "notes": "[전환] 그렇게 확정한 우리의 **핵심 연구 질문**입니다.\n약 15만 개 후보 중 **먼저 대응할 1%, 5%, 10%를 고를 때**, **CVSS 순 · EPSS 순 · 결합 방식** 가운데 어떤 기준이 실제 공격을 가장 많이 막아낼까요?"
     },
     {
       "id": "s07",
@@ -932,7 +985,7 @@
         ],
         "note": "긴급(1%)부터 정기(10%)까지 모든 단계에서 결론이 일관되는지 확인했습니다."
       },
-      "notes": "대기업이라도 운영 안정성과 투자 대비 효과(보안 적정선) 때문에 단계별 우선 패치가 필수입니다."
+      "notes": "여기서 **1%, 5%, 10%**는 못 고치는 한계가 아니라, **먼저 대응할 우선 패치 범위**를 뜻합니다.\n우선순위가 필수인 이유는 세 가지입니다. **동시 패치 불가**, 취약점 공개 직후의 **공격 시간창**, 그리고 **투자 대비 효과를 위해 보안 적정선을 선정**해야 하기 때문입니다.\n긴급 대응(**1%**, 약 1,500개)부터 단기 집중(**5%**), 정기 패치(**10%**)까지 모든 단계에서 결론이 일관되는지 시험했습니다."
     },
     {
       "id": "s08",
@@ -1000,7 +1053,7 @@
           "body": "20%까지 넓혀도 **EPSS가 우세(60% 대 49%)**했습니다."
         }
       ],
-      "notes": "2025년 4월 기준 15.6만 개의 후보를 구성했고, 후보 수가 매달 변하므로 퍼센트 기준을 썼습니다."
+      "notes": "후보 **15만 개**의 출처입니다. 2025년 4월 1일 기준 공개된 28만 7천여 개 중 구버전 점수만 있거나 이미 KEV에 오른 건을 제외해 **156,208개**를 구성했습니다.\n고정 개수 대신 **비율(%)**을 쓴 이유는 매달 새 취약점이 늘어 후보 수가 **15.6만에서 20.9만 개**까지 변하기 때문입니다.\n참고로 0.1%부터 **20%까지 전 구간**을 확인했을 때도 결론은 동일하게 **EPSS가 우세**했습니다."
     },
     {
       "id": "s09",
@@ -1044,7 +1097,7 @@
           "summary": "심각한 것만 남긴 뒤 확률 순으로 선택"
         }
       ],
-      "notes": "CVSS 순, EPSS 순, 그리고 공식 High 등급인 7점 이상으로 먼저 거른 뒤 EPSS 순으로 정렬하는 결합 방식 세 가지를 비교합니다."
+      "notes": "비교한 **세 가지 정렬 방법**입니다. 1% 기준 모두 똑같이 **1,500개**를 고르며, 오직 정렬 기준만 다릅니다.\n① **CVSS 순**은 피해 최고점(10점·9.8점)부터 자릅니다.\n② **EPSS 순**은 점수가 낮더라도 30일 공격 확률이 높은 순으로 자릅니다.\n③ **결합 방식**은 먼저 공식 High 등급인 **CVSS 7점 이상만 남긴 뒤**, 그 안에서 **EPSS 높은 순**으로 자르는 2단계 방식입니다."
     },
     {
       "id": "s09b",
@@ -1167,7 +1220,7 @@
           "desc": "7점 미만 제외 후 심각한 2개를 모두 적중"
         }
       ],
-      "notes": "오른쪽 버튼을 순서대로 클릭하며 세 방식이 실제로 어떤 취약점을 고르는지 시연합니다."
+      "notes": "[시연] 세 방식의 차이를 **가상 취약점 6개**로 10초만 직접 눌러 보겠습니다. 실제 공격당한 정답은 **C와 D 두 개**입니다.\n[클릭: ① CVSS 순] 먼저 **CVSS 순**은 9.8점인 A·B만 고르다 실제 공격을 **하나도 못 막습니다(0/2)**.\n[클릭: ② EPSS 순] **EPSS 순**은 C를 잡지만, 피해가 작은 **5.0점짜리 E**가 섞여 **1개만 적중(1/2)**합니다.\n[클릭: ③ 결합] 반면 **결합 방식**은 7점 미만인 **E·F를 먼저 제외**한 뒤 확률 순으로 골라, **심각한 C·D 두 개를 모두 막아냅니다(2/2)**."
     },
     {
       "id": "s10",
@@ -1235,7 +1288,7 @@
           }
         ]
       },
-      "notes": "NVD, EPSS, KEV 3종 공개 데이터를 Python 전처리와 R data.table로 병합해 분석했습니다."
+      "notes": "이제 실제 데이터입니다. **NVD(42.5만 건)**, **EPSS(14개월치)**, **CISA KEV(1,781건)** 공개 데이터 3종을 **CVE 번호** 기준으로 병합했습니다.\n대용량 JSON 전처리는 **Python**, 고속 병합·정렬·통계 검정은 **R의 data.table**을 사용했습니다."
     },
     {
       "id": "s11",
@@ -1269,7 +1322,7 @@
         "pill": "포착률",
         "text": "30일 동안 KEV에 새로 오른 취약점 중 **내 목록에 미리 들어 있던 비율** (14개월간 신규 등재 총 **164개**)"
       },
-      "notes": "14개월간 매달 1일마다 백테스트를 반복하며 30일 뒤 신규 KEV 164건에 대한 포착률을 측정했습니다."
+      "notes": "실험 절차는 간단합니다. 2025년 4월부터 2026년 5월까지 **매달 1일마다 총 14번** 반복했습니다.\n그날 기준 후보에서 세 방법으로 1%·5%·10%를 **미리 골라 두고**, **30일 뒤** 실제로 KEV에 새로 오른 취약점 중 내 목록에 몇 개가 있었는지 **포착률**로 채점했습니다.\n14개월 동안 새로 KEV에 오른 정답은 총 **164개**였습니다."
     },
     {
       "id": "s12",
@@ -1297,7 +1350,7 @@
           "code": "order() · wilcox.test()"
         }
       ],
-      "notes": "가설 1은 같은 예산이라면 EPSS 순이 CVSS 순보다 실제 공격을 더 많이 포착할 것이라는 예상입니다."
+      "notes": "이제 **네 가지 가설**을 차례로 검증하겠습니다.\n**가설 1**은 같은 개수를 고를 때 **EPSS 순이 CVSS 순보다 실제 공격을 더 많이 맞힐 것**이라는 예상입니다.\nCVSS는 이론적 심각도만 고정 평가할 뿐 해커가 지금 노리는지는 보지 않기 때문입니다. 14달 각각의 포착률 차이를 **윌콕슨 부호순위 검정**으로 확인했습니다."
     },
     {
       "id": "s13",
@@ -1343,7 +1396,7 @@
         "text": "가설 1 · 채택",
         "status": "pass"
       },
-      "notes": "모든 예산에서 EPSS가 3~5배 높았고, 14달 중 CVSS가 앞선 달은 단 한 번도 없었습니다."
+      "notes": "[강조] **가설 1 결과**입니다. 모든 예산에서 **EPSS가 CVSS보다 3~5배 더 많이 맞혔습니다.**\n1% 예산에서 CVSS는 **4.5%**에 그쳤지만 EPSS는 **22.6%(5.0배)**, 5%에서는 **47.0%(4.7배)**, 10%에서는 **53.6%(2.9배)**였습니다.\n무엇보다 **14달 중 CVSS가 EPSS를 이긴 달은 0번**, p값은 **0.005**로 우연이 아니었습니다. **가설 1 채택**입니다."
     },
     {
       "id": "s14",
@@ -1365,7 +1418,7 @@
           "code": "cvss < 9 & percentile ≥ 0.90"
         }
       ],
-      "notes": "가설 2는 2×2 매트릭스처럼 점수는 9점 미만이지만 확률이 높은 A 그룹과, 점수는 높지만 확률이 낮은 B 그룹의 공격 빈도를 비교합니다."
+      "notes": "**가설 2**는 왼쪽 **2×2 사분면**을 보시면 한눈에 들어옵니다.\n피해 점수는 9점 미만이지만 공격 확률이 상위 10%인 **A 그룹(파랑)**과, 점수는 9점 이상이지만 확률이 낮은 **B 그룹(회색)**을 비교했습니다.\n해커는 이론상 피해가 큰 것보다 **공격 도구가 풀려 쉽게 쓸 수 있는 취약점**을 고를 것이므로, **A 그룹이 더 자주 공격당할 것**이라 예상했습니다."
     },
     {
       "id": "s15",
@@ -1406,7 +1459,7 @@
         "text": "가설 2 · 채택",
         "status": "pass"
       },
-      "notes": "점수가 낮은 A 그룹의 등재율이 B 그룹보다 5.7배 높았고, 절대 공격 건수도 더 많았습니다."
+      "notes": "[강조] 결과는 명확했습니다. 점수가 낮은 **A 그룹의 공격 등재율이 0.0486%**로, 점수가 높은 **B 그룹(0.0086%)보다 5.7배 더 자주 공격당했습니다.**\n특히 A 그룹은 모수가 3.6배나 작은데도 실제 공격 건수가 **43건 대 27건**으로 오히려 더 많았습니다. p값 **0.0017**로 **가설 2도 채택**입니다."
     },
     {
       "id": "s16",
@@ -1434,7 +1487,7 @@
           "code": "cvss ≥ 7 → order(-epss)"
         }
       ],
-      "notes": "가설 3은 7점 이상 필터링과 EPSS 정렬을 결합하면 포착률과 심각도의 균형을 가장 잘 맞출 것이라는 예상입니다."
+      "notes": "그렇다면 EPSS만 쓰면 될까요? 앞서 10초 시뮬레이션에서 봤듯, EPSS만 쓰면 **5점대 저위험 취약점**도 상위에 섞입니다.\n그래서 **가설 3**은 **CVSS 7점 이상으로 먼저 거른 뒤 EPSS 순으로 고르는 결합 방식**이, 포착률과 심각도 두 마리 토끼를 모두 잡을 것이라는 예상입니다."
     },
     {
       "id": "s17",
@@ -1504,7 +1557,7 @@
         "text": "가설 3 · 채택",
         "status": "pass"
       },
-      "notes": "결합 방식은 포착률 23.5%로 최고치를 기록하면서도 평균 피해 점수를 8.97점으로 끌어올렸습니다."
+      "notes": "[강조] **가설 3 결과**, **결합 방식이 가장 균형 잡힌 방법**이었습니다.\n1% 예산에서 결합 방식은 포착률 **23.5%**로 오히려 EPSS 단독(22.6%)보다도 가장 높았고, 고른 목록의 **평균 CVSS도 8.97점**으로 EPSS 단독(8.61점)보다 심각한 취약점을 더 잘 지켰습니다.\n14달 중 두 조건을 동시에 만족한 달이 1% 10달, 5% 14달 전부, 10% 13달이었습니다. **가설 3 채택**입니다."
     },
     {
       "id": "s18",
@@ -1536,7 +1589,7 @@
         "pill": "관전 포인트",
         "text": "앞선 세 가설은 모두 맞았습니다. 이 네 번째 가설도 예상대로 맞았을까요?"
       },
-      "notes": "마지막 가설 4입니다. 예산이 가장 적은 1%에서 격차가 최대일 것이라 예상했지만 결과는 달랐습니다."
+      "notes": "[전환] 앞선 세 가설은 모두 예상대로 맞았습니다. 이제 **마지막 가설 4**입니다.\n우리는 고르는 개수가 가장 적은 **1% 예산에서 두 방법의 격차가 가장 크고**, 예산을 늘릴수록 목록이 겹치며 차이가 줄어들 것이라 예상했습니다.\n과연 이 네 번째 가설도 맞았을까요?"
     },
     {
       "id": "s19",
@@ -1586,7 +1639,7 @@
         "text": "가설 4 · 기각 (틀림)",
         "status": "fail"
       },
-      "notes": "9.8점 동점이 매달 2만 개 넘게 쌓여 1~4.3% 구간에서 CVSS가 제자리걸음을 한 반면, EPSS가 치고 올라가 4.3%에서 최대 격차가 발생했습니다."
+      "notes": "[강조] **예상과 달랐습니다. 격차가 가장 큰 지점은 1%가 아니라 4.3%(38.7%p)였습니다.**\n이유는 왼쪽 그래프의 **주황색 음영 구간**에 있습니다. **CVSS 9.8점짜리가 매달 평균 21,734개**나 몰려 있기 때문입니다.\n1%에서 4%까지는 전부 똑같은 **9.8점 동점 더미**여서 CVSS 순은 그 안에서 무작위로 뽑는 것과 같았고, 그사이 EPSS가 빠르게 치고 올라가 **4.3%에서 격차가 정점**을 찍었습니다.\n9.8점 내부 순서를 50번 무작위로 섞어 봐도 CVSS는 단 한 번도 EPSS를 이기지 못했습니다. **가설 4는 기각**입니다."
     },
     {
       "id": "s20",
@@ -1645,7 +1698,7 @@
         "대기업이든 중소기업이든, CVSS 단독 우선순위는 한계가 명확했습니다."
       ],
       "footnote": "한계: KEV는 확인된 공격만 포함(월 5~25건)하며, CVSS는 2026년 11월 최신 기준 값입니다.",
-      "notes": "네 가지 가설의 검증 요약입니다."
+      "notes": "네 가지 가설 검증 결과를 한 표로 정리했습니다.\nEPSS의 3~5배 높은 포착률, 저점수·고확률 그룹의 5.7배 높은 공격 빈도, 결합 방식의 최고 균형은 모두 입증됐고, 9.8점 동점 더미라는 CVSS의 구조적 한계까지 확인했습니다.\n결국 **점수가 높다고 먼저 공격당하는 것은 아니며, CVSS 단독 기준의 한계는 명확**했습니다."
     },
     {
       "id": "s20b",
@@ -1694,7 +1747,7 @@
           "color": "#4B5563"
         }
       ],
-      "notes": "결론적으로 기업 보안팀에 KEV 즉시 차단, 결합 방식 긴급 대응, 나머지 정기 패치의 3단계 우선순위 프레임워크를 제안합니다."
+      "notes": "[강조] 마지막으로 이 연구가 **현업 기업에 주는 실무 인사이트와 제안**입니다.\n모든 취약점을 고칠 역량이 있는 기업이라도 **투자 대비 효과를 위해 보안 적정선을 선정**하고, **패치 순서**를 정해야 합니다.\nCVSS 단독은 9.8점 동점 2.1만 개로 긴급 패치 시 **실제 공격의 95%를 놓치고**, EPSS 단독은 저위험 취약점이 섞입니다.\n따라서 우리는 기업 보안팀에 하단의 **3단계 실무 프레임워크**를 제안합니다. **1순위 KEV 즉시 차단 → 2순위 결합 방식(7점↑ + 고EPSS) 긴급 대응 → 3순위 나머지 고CVSS 정기 패치**입니다."
     },
     {
       "id": "s21",
@@ -1704,7 +1757,7 @@
       "title": "감사합니다",
       "subtitle": "QnA",
       "metaText": "",
-      "notes": "이상으로 발표를 마치겠습니다. 감사합니다. 질문 받겠습니다."
+      "notes": "이상으로 **팀 Ventura**의 발표를 마치겠습니다.\n경청해 주셔서 감사합니다. 질문 있으시면 편하게 말씀해 주세요."
     }
   ]
 }
@@ -2229,6 +2282,23 @@
       const rcNextBtn = document.getElementById('rcNextBtn');
       const rcCounter = document.getElementById('rcCounter');
       const rcNotesArea = document.getElementById('rcNotesArea');
+      const rcScriptView = document.getElementById('rcScriptView');
+      const rcFontDownBtn = document.getElementById('rcFontDownBtn');
+      const rcFontUpBtn = document.getElementById('rcFontUpBtn');
+      const rcEditScriptBtn = document.getElementById('rcEditScriptBtn');
+      let rcScriptFontSize = 22;
+      let rcEditingScript = false;
+
+      function formatScriptHtml(raw) {
+        const lines = String(raw || '').split('\n').filter(l => l.trim().length > 0);
+        if (!lines.length) return '<p style="color:#64748B;">등록된 발표 대본이 없습니다.</p>';
+        return lines.map(line => {
+          let h = esc(line)
+            .replace(/\[([^\]]+)\]/g, '<span class="rc-cue">$1</span>')
+            .replace(/\*\*([^*]+)\*\*/g, '<span class="rc-kw">$1</span>');
+          return `<p>${h}</p>`;
+        }).join('');
+      }
       const rcSimBar = document.getElementById('rcSimBar');
       const rcTimerDisplay = document.getElementById('rcTimerDisplay');
       const rcTimerStartBtn = document.getElementById('rcTimerStartBtn');
@@ -2414,7 +2484,12 @@
         rcCurLabel.textContent = `현재 슬라이드 ${current + 1} / ${total} · ${curSlide ? (curSlide.eyebrow || '') : ''}`;
         rcPrevBtn.disabled = current === 0;
         rcNextBtn.disabled = current >= total - 1;
-        rcNotesArea.value = (curSlide && curSlide.notes) || '';
+        const scriptText = (curSlide && curSlide.notes) || '';
+        rcNotesArea.value = scriptText;
+        if (rcScriptView) {
+          rcScriptView.innerHTML = formatScriptHtml(scriptText);
+          rcScriptView.scrollTop = 0;
+        }
 
         rcCurScaler.innerHTML = curSlide ? renderSlide(curSlide, current, total) : '';
         if (nextSlide) {
@@ -2503,7 +2578,28 @@
         document.body.classList.remove('is-remocon');
         requestAnimationFrame(fitDeck);
       });
-      if (rcNotesArea) rcNotesArea.addEventListener('input', () => { if (slidesData[current]) slidesData[current].notes = rcNotesArea.value; });
+      if (rcNotesArea) rcNotesArea.addEventListener('input', () => {
+        if (slidesData[current]) {
+          slidesData[current].notes = rcNotesArea.value;
+          if (rcScriptView) rcScriptView.innerHTML = formatScriptHtml(rcNotesArea.value);
+        }
+      });
+      if (rcFontDownBtn) rcFontDownBtn.addEventListener('click', () => {
+        rcScriptFontSize = Math.max(16, rcScriptFontSize - 2);
+        if (rcScriptView) rcScriptView.style.setProperty('--rc-script-size', rcScriptFontSize + 'px');
+      });
+      if (rcFontUpBtn) rcFontUpBtn.addEventListener('click', () => {
+        rcScriptFontSize = Math.min(32, rcScriptFontSize + 2);
+        if (rcScriptView) rcScriptView.style.setProperty('--rc-script-size', rcScriptFontSize + 'px');
+      });
+      if (rcEditScriptBtn) rcEditScriptBtn.addEventListener('click', () => {
+        rcEditingScript = !rcEditingScript;
+        rcEditScriptBtn.classList.toggle('active', rcEditingScript);
+        rcEditScriptBtn.textContent = rcEditingScript ? '읽기 모드' : '대본 수정';
+        rcNotesArea.style.display = rcEditingScript ? 'block' : 'none';
+        rcScriptView.style.display = rcEditingScript ? 'none' : 'block';
+        if (rcEditingScript) rcNotesArea.focus();
+      });
       rcSimBar.querySelectorAll('[data-rc-sim]').forEach(btn => {
         btn.addEventListener('click', () => {
           publishState({ slide: current, sim: btn.dataset.rcSim });
