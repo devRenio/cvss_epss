@@ -619,19 +619,17 @@
         <button type="button" class="ctrl-btn" id="closeRemoteModalBtn" style="height:28px;">닫기</button>
       </div>
       <div class="remote-code-box">
-        <div style="font-size:12.5px;color:#94A3B8;margin-bottom:4px;">방 코드 (노트북 #remocon에 입력)</div>
-        <div class="remote-code-num" id="audRoomCode">----</div>
-        <div style="margin-top:8px;">
-          <span class="remote-status-pill"><span class="status-dot" id="audModalDot"></span><span id="audStatusText">연결 대기 중</span></span>
+        <div style="font-size:13.5px;color:#CBD5E1;margin-bottom:8px;">방 번호 없이 같은 주소의 <code>#remocon</code>과 자동 연결됩니다</div>
+        <div>
+          <span class="remote-status-pill"><span class="status-dot" id="audModalDot"></span><span id="audStatusText">자동 연결 중...</span></span>
         </div>
-      </div>
-      <div style="display:flex;gap:8px;">
-        <input type="text" class="rm-inp" id="audCustomRoom" placeholder="방 코드 변경 (예: 4821)" style="flex:1;" />
-        <button type="button" class="ctrl-btn active" id="audConnectBtn">연결/변경</button>
       </div>
       <div>
         <div style="font-size:12px;color:#94A3B8;margin-bottom:5px;">(선택) 개인 Firebase Realtime DB URL — 학교 방화벽 극한 환경용</div>
-        <input type="text" class="rm-inp" id="audFirebaseUrl" placeholder="비워두면 자동 3중 WSS 브로커 사용" />
+        <div style="display:flex;gap:8px;">
+          <input type="text" class="rm-inp" id="audFirebaseUrl" placeholder="비워두면 자동 3중 WSS 브로커 사용" style="flex:1;" />
+          <button type="button" class="ctrl-btn active" id="audConnectBtn">적용</button>
+        </div>
       </div>
       <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">
         <button type="button" class="ctrl-btn" id="copyRemoconUrlBtn">📋 리모컨 주소(#remocon) 복사</button>
@@ -649,9 +647,7 @@
     <header class="rc-top">
       <div class="rc-group">
         <strong style="font-size:15px;">🎛️ 발표자 리모컨</strong>
-        <input type="text" class="rm-inp" id="rcRoomInput" placeholder="방 코드 4자리" style="width:124px;height:34px;" />
-        <button type="button" class="ctrl-btn active" id="rcConnectBtn">연결</button>
-        <span class="remote-status-pill"><span class="status-dot" id="rcDot"></span><span id="rcStatusText">미연결</span></span>
+        <span class="remote-status-pill"><span class="status-dot" id="rcDot"></span><span id="rcStatusText">자동 연결 중...</span></span>
       </div>
       <div class="rc-group">
         <span id="rcTimerDisplay" style="font-family:var(--font-mono);font-size:20px;font-weight:800;margin-right:4px;">00:00</span>
@@ -692,7 +688,8 @@
         <div style="font-size:13.5px;font-weight:700;color:#93B4FF;margin-top:4px;">발표 메모 (현재 슬라이드)</div>
         <textarea class="rc-notes-area" id="rcNotesArea" placeholder="발표 메모..."></textarea>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input type="text" class="rm-inp" id="rcFirebaseUrl" placeholder="(선택) Firebase DB URL (강의실 PC와 동일하게 입력)" style="font-size:12px;height:32px;" />
+          <input type="text" class="rm-inp" id="rcFirebaseUrl" placeholder="(선택) Firebase DB URL (강의실 PC와 동일하게 입력)" style="font-size:12px;height:32px;flex:1;" />
+          <button type="button" class="ctrl-btn" id="rcConnectBtn" style="height:32px;font-size:12px;">적용</button>
         </div>
       </div>
     </div>
@@ -2178,11 +2175,25 @@
       /* =================================================================
          Bulletproof Remote Sync Engine (3x WSS Broker Failover + Optional Firebase)
          ================================================================= */
+      // ★ Firebase Realtime DB를 쓰실 경우 아래 따옴표 안에 DB URL을 한 줄만 넣고 저장하면 모든 기기에서 자동 연결됩니다.
+      // 예: const DEFAULT_FIREBASE_URL = 'https://my-project-default-rtdb.asia-southeast1.firebasedatabase.app';
+      const DEFAULT_FIREBASE_URL = 'https://cvss-epss-default-rtdb.asia-southeast1.firebasedatabase.app';
+
       const WSS_BROKERS = [
         { name: 'EMQX-WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
         { name: 'HiveMQ-WSS', url: 'wss://broker.hivemq.com:8884/mqtt' },
         { name: 'Mosquitto-WSS', url: 'wss://test.mosquitto.org:8081/mqtt' }
       ];
+
+      function computeAutoChannel() {
+        const seed = (window.location.origin + window.location.pathname).replace(/\/+$/, '') || 'ventura_local_deck';
+        let h = 2166136261;
+        for (let i = 0; i < seed.length; i++) {
+          h ^= seed.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return 'auto_' + (h >>> 0).toString(36);
+      }
 
       let remoteClient = null;
       let fbPollTimer = null;
@@ -2196,8 +2207,6 @@
       const remoteBtn = document.getElementById('remoteBtn');
       const remoteModalBg = document.getElementById('remoteModalBg');
       const closeRemoteModalBtn = document.getElementById('closeRemoteModalBtn');
-      const audRoomCode = document.getElementById('audRoomCode');
-      const audCustomRoom = document.getElementById('audCustomRoom');
       const audConnectBtn = document.getElementById('audConnectBtn');
       const audFirebaseUrl = document.getElementById('audFirebaseUrl');
       const audDot = document.getElementById('audDot');
@@ -2206,7 +2215,6 @@
       const copyRemoconUrlBtn = document.getElementById('copyRemoconUrlBtn');
       const openRemoconHereBtn = document.getElementById('openRemoconHereBtn');
 
-      const rcRoomInput = document.getElementById('rcRoomInput');
       const rcConnectBtn = document.getElementById('rcConnectBtn');
       const rcDot = document.getElementById('rcDot');
       const rcStatusText = document.getElementById('rcStatusText');
@@ -2344,7 +2352,7 @@
         client.on('connect', () => {
           connectedOnce = true;
           clearTimeout(failoverTimer);
-          setConnStatus('ok', `${broker.name} 연결됨 · 방 ${roomCode}`);
+          setConnStatus('ok', `${broker.name} 자동 연결됨`);
           if (isRemoconMode) {
             client.subscribe(topicFor(roomCode, 'ack'));
             publishState({ slide: current });
@@ -2382,9 +2390,6 @@
         const cleanRoom = String(room || '').trim() || '4821';
         roomCode = cleanRoom;
         try { localStorage.setItem('ventura_room', cleanRoom); } catch (e) {}
-        if (audRoomCode) audRoomCode.textContent = cleanRoom;
-        if (audCustomRoom) audCustomRoom.value = cleanRoom;
-        if (rcRoomInput) rcRoomInput.value = cleanRoom;
         if (fbUrl && fbUrl.trim().startsWith('https://')) {
           try { localStorage.setItem('ventura_fb', fbUrl.trim()); } catch (e) {}
           connectFirebase(cleanRoom, fbUrl.trim());
@@ -2443,42 +2448,35 @@
         const hash = (window.location.hash || '').toLowerCase();
         isRemoconMode = hash.startsWith('#remocon');
         document.body.classList.toggle('is-remocon', isRemoconMode);
-        const parts = hash.split('/');
-        const hashRoom = parts[1] ? parts[1].replace(/[^a-z0-9_-]/gi, '') : '';
-        let savedRoom = '';
-        let savedFb = '';
+        const autoChannel = computeAutoChannel();
+        let savedFb = DEFAULT_FIREBASE_URL || '';
         try {
-          savedRoom = localStorage.getItem('ventura_room') || '';
-          savedFb = localStorage.getItem('ventura_fb') || '';
+          if (!savedFb) savedFb = localStorage.getItem('ventura_fb') || '';
         } catch (e) {}
-        const initRoom = hashRoom || savedRoom || String(Math.floor(1000 + Math.random() * 9000));
         if (audFirebaseUrl && savedFb) audFirebaseUrl.value = savedFb;
         if (rcFirebaseUrl && savedFb) rcFirebaseUrl.value = savedFb;
         if (isRemoconMode) {
           renderRemoconView();
-          startSync(initRoom, savedFb);
         } else {
-          if (audRoomCode) audRoomCode.textContent = initRoom;
-          if (audCustomRoom) audCustomRoom.value = initRoom;
-          roomCode = initRoom;
           requestAnimationFrame(fitDeck);
         }
+        startSync(autoChannel, savedFb);
       }
 
       // Audience modal events
       if (remoteBtn) remoteBtn.addEventListener('click', () => {
         remoteModalBg.classList.add('open');
-        if (!remoteClient && !firebaseBaseUrl) startSync(roomCode || '4821', audFirebaseUrl.value);
+        if (!remoteClient && !firebaseBaseUrl) startSync(computeAutoChannel(), audFirebaseUrl.value);
       });
       if (closeRemoteModalBtn) closeRemoteModalBtn.addEventListener('click', () => remoteModalBg.classList.remove('open'));
       if (audConnectBtn) audConnectBtn.addEventListener('click', () => {
-        startSync(audCustomRoom.value || roomCode, audFirebaseUrl.value);
+        startSync(computeAutoChannel(), audFirebaseUrl.value);
         showToast('원격 수신 방 연결을 갱신했습니다');
       });
       if (copyRemoconUrlBtn) copyRemoconUrlBtn.addEventListener('click', () => {
-        const url = `${window.location.origin}${window.location.pathname}#remocon/${roomCode}`;
+        const url = `${window.location.origin}${window.location.pathname}#remocon`;
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(url).then(() => showToast('리모컨 주소 복사됨: #remocon/' + roomCode)).catch(() => showToast(url));
+          navigator.clipboard.writeText(url).then(() => showToast('리모컨 주소 복사됨: #remocon')).catch(() => showToast(url));
         } else {
           const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select();
           try { document.execCommand('copy'); showToast('리모컨 주소 복사됨'); } catch (e) {}
@@ -2487,7 +2485,7 @@
       });
       if (openRemoconHereBtn) openRemoconHereBtn.addEventListener('click', () => {
         remoteModalBg.classList.remove('open');
-        try { window.location.hash = `#remocon/${roomCode}`; } catch (e) {}
+        try { window.location.hash = '#remocon'; } catch (e) {}
         isRemoconMode = true;
         document.body.classList.add('is-remocon');
         renderRemoconView();
@@ -2495,7 +2493,7 @@
       });
 
       // Remocon UI events
-      if (rcConnectBtn) rcConnectBtn.addEventListener('click', () => startSync(rcRoomInput.value, rcFirebaseUrl.value));
+      if (rcConnectBtn) rcConnectBtn.addEventListener('click', () => startSync(computeAutoChannel(), rcFirebaseUrl.value));
       if (rcPrevBtn) rcPrevBtn.addEventListener('click', () => goToSlide(current - 1));
       if (rcNextBtn) rcNextBtn.addEventListener('click', () => goToSlide(current + 1));
       if (rcResyncBtn) rcResyncBtn.addEventListener('click', () => { publishState({ slide: current }); showToast('현재 슬라이드를 강의실 PC로 강제 전송했습니다'); });
