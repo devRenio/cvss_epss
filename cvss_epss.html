@@ -1,0 +1,2538 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>데이터로 검증한 보안 취약점 패치 우선순위 — 팀 Ventura</title>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #131B2E;
+      --bg-dark-card: #1C263E;
+      --bg-dark-border: rgba(148, 163, 184, 0.24);
+      --bg-light: #F6F5F1;
+      --card-bg: #FFFFFF;
+      --card-border: #D8D6CF;
+      --rule-color: #D4D1C8;
+      --text-main: #141B29;
+      --text-sub: #47505E;
+      --text-muted: #6B7280;
+      --blue: #1D4ED8;
+      --blue-dark-eyebrow: #7A9BFF;
+      --blue-tint: #EEF3FE;
+      --cvss-gray: #9CA3AF;
+      --amber: #B45309;
+      --amber-strong: #C2410C;
+      --amber-bg: #FDE8D7;
+      --green: #166534;
+      --green-bg: #DCFCE7;
+      --table-header: #EBE9E3;
+      --table-border: #CBC8BF;
+      --anim-mult: 1;
+      --font-scale: 1.08;
+      --font-sans: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0B101D; font-family: var(--font-sans); user-select: none; -webkit-font-smoothing: antialiased; }
+
+    .app-shell { display: flex; width: 100vw; height: 100vh; overflow: hidden; }
+    .stage-wrapper { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100%; background: radial-gradient(circle at 50% 35%, #192238 0%, #0B101D 100%); }
+    .stage-viewport { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+    .deck-frame { width: 1280px; height: 720px; position: absolute; top: 50%; left: 50%; transform-origin: center center; transform: translate(-50%, -50%) scale(1); border-radius: 10px; overflow: hidden; box-shadow: 0 28px 80px rgba(0,0,0,0.55); background: var(--bg-light); }
+
+    /* Slide Base */
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      padding: 68px 84px 58px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-light);
+      color: var(--text-main);
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity calc(0.5s * var(--anim-mult)) cubic-bezier(0.22,1,0.36,1),
+                  transform calc(0.5s * var(--anim-mult)) cubic-bezier(0.22,1,0.36,1),
+                  visibility calc(0.5s * var(--anim-mult)) ease;
+    }
+    .slide.dir-next:not(.active) { transform: translateX(28px); }
+    .slide.dir-prev:not(.active) { transform: translateX(-28px); }
+    .slide.active { opacity: 1; visibility: visible; pointer-events: auto; transform: translateX(0); z-index: 2; }
+    .slide.dark { background: var(--bg-dark); color: #FFFFFF; }
+    .slide.slide-cover { justify-content: center; padding: 80px 92px; }
+
+    /* Subtle Page Footer (Editorial Detail) */
+    .slide-footer-mark {
+      position: absolute;
+      right: 84px;
+      bottom: 24px;
+      font-size: 12.5px;
+      font-family: var(--font-mono);
+      letter-spacing: 0.03em;
+      color: #9CA3AF;
+    }
+    .slide.dark .slide-footer-mark { color: rgba(148, 163, 184, 0.55); }
+
+    /* Typography */
+    .eyebrow { font-size: calc(15px * var(--font-scale)); font-weight: 700; color: var(--blue); letter-spacing: 0.01em; margin-bottom: 12px; }
+    .slide.dark .eyebrow { color: var(--blue-dark-eyebrow); }
+    .slide-title { font-size: calc(40px * var(--font-scale)); font-weight: 800; line-height: 1.28; letter-spacing: -0.03em; color: var(--text-main); margin-bottom: 24px; }
+    .slide.dark .slide-title { color: #FFFFFF; }
+    .slide-lead { font-size: calc(17.5px * var(--font-scale)); line-height: 1.55; color: var(--text-sub); margin-top: -10px; margin-bottom: 22px; }
+
+    .cover-title { font-size: calc(68px * var(--font-scale)); font-weight: 800; line-height: 1.18; letter-spacing: -0.035em; color: #FFFFFF; margin-bottom: 26px; white-space: pre-line; }
+    .cover-sub { font-size: calc(23px * var(--font-scale)); color: #CBD5E1; margin-bottom: 30px; }
+    .cover-meta { font-size: calc(16.5px * var(--font-scale)); color: #94A3B8; font-weight: 500; }
+    .break-title { font-size: calc(44px * var(--font-scale)); white-space: pre-line; font-weight: 800; line-height: 1.3; letter-spacing: -0.03em; color: #FFFFFF; margin-bottom: 24px; max-width: 1080px; }
+    .break-lines { display: flex; flex-direction: column; gap: 12px; font-size: calc(19px * var(--font-scale)); line-height: 1.55; color: #E2E8F0; margin-bottom: 34px; }
+
+    /* Editorial Columns (No Heavy Box Borders — De-AI Typography Rhythm) */
+    .ed-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; margin-top: 8px; }
+    .ed-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 44px; margin-top: 10px; }
+    .ed-col {
+      border-top: 2px solid var(--text-main);
+      padding-top: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .ed-kicker { font-size: 13.5px; font-weight: 700; color: var(--blue); letter-spacing: 0.02em; margin-bottom: 10px; }
+    .ed-title { font-size: calc(22px * var(--font-scale)); font-weight: 800; color: var(--text-main); margin-bottom: 12px; letter-spacing: -0.02em; line-height: 1.35; }
+    .ed-body { font-size: calc(18.5px * var(--font-scale)); line-height: 1.6; color: var(--text-sub); white-space: pre-line; }
+
+    /* Clean Cards (Used Selectively for Flow / Terms / Split) */
+    .card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 24px 26px; display: flex; flex-direction: column; }
+    .card-title { font-size: calc(20.5px * var(--font-scale)); font-weight: 800; color: var(--text-main); margin-bottom: 10px; letter-spacing: -0.02em; }
+    .card-body { font-size: calc(18px * var(--font-scale)); line-height: 1.58; color: var(--text-sub); white-space: pre-line; }
+    .step-num { font-size: 14px; font-weight: 800; color: var(--blue); margin-bottom: 8px; letter-spacing: 0.02em; }
+
+    .flow-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+    .flow-card { flex: 1; min-height: 170px; }
+    .flow-arrow { flex-shrink: 0; display: flex; align-items: center; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+    .split-left-wide { display: grid; grid-template-columns: 1.15fr 1fr; gap: 36px; align-items: start; }
+    .split-right-wide { display: grid; grid-template-columns: 1fr 1.25fr; gap: 30px; align-items: start; }
+
+    /* Term Cards (p.3) */
+    .term-card { height: 350px; justify-content: space-between; }
+    .term-bar { height: 4px; border-radius: 2px; margin-bottom: 18px; transform-origin: left center; }
+    .term-acronym { font-size: calc(30px * var(--font-scale)); font-weight: 800; margin-bottom: 4px; }
+    .term-full-en { font-size: 13.5px; color: var(--text-sub); line-height: 1.35; }
+    .term-full-ko { font-size: 13.5px; color: var(--text-muted); line-height: 1.35; margin-bottom: 12px; }
+    .term-subtitle { font-size: calc(19.5px * var(--font-scale)); font-weight: 700; color: var(--text-main); margin-bottom: 10px; }
+    .term-analogy { border-top: 1px solid #E5E3DD; padding-top: 14px; font-size: 15.5px; color: var(--text-main); font-weight: 500; }
+
+    /* Methods Pipeline (p.9 Visual Upgrade) */
+    .pipe-card { background: #FFFFFF; border: 1px solid var(--card-border); border-radius: 10px; padding: 22px 24px; display: flex; flex-direction: column; justify-content: space-between; min-height: 278px; }
+    .pipe-steps { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 16px; }
+    .pipe-step { padding: 10px 14px; border-radius: 6px; font-size: 16.5px; font-weight: 700; color: var(--text-main); border-left: 3.5px solid #94A3B8; background: #F8FAFC; }
+    .pipe-down { text-align: center; font-size: 13px; color: #94A3B8; line-height: 0.7; }
+
+    /* Editorial Callout (Left Accent Bar instead of AI Pill) */
+    .callout {
+      margin-top: 28px;
+      padding: 15px 22px;
+      background: #ECEFE9;
+      background: rgba(29, 78, 216, 0.055);
+      border-left: 3.5px solid var(--blue);
+      border-radius: 0 6px 6px 0;
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      font-size: calc(17px * var(--font-scale));
+      line-height: 1.55;
+      color: var(--text-main);
+    }
+    .callout.dark-callout {
+      background: var(--bg-dark-card);
+      border-left: 3.5px solid var(--blue-dark-eyebrow);
+      color: #E2E8F0;
+      margin-top: 0;
+    }
+    .callout-label {
+      flex-shrink: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--blue);
+      letter-spacing: 0.02em;
+      min-width: 44px;
+    }
+    .callout.dark-callout .callout-label { color: #93B4FF; }
+
+    /* Editorial Verdict Tag (Crisp Rectangular Left-Bar Label) */
+    .verdict-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 7px 16px;
+      border-radius: 4px;
+      font-size: 16.5px;
+      font-weight: 800;
+      width: fit-content;
+      letter-spacing: -0.01em;
+    }
+    .verdict-tag.pass { background: var(--green-bg); color: var(--green); border-left: 4px solid var(--green); }
+    .verdict-tag.fail { background: var(--amber-bg); color: var(--amber-strong); border-left: 4px solid var(--amber-strong); }
+
+    /* Tables */
+    .data-table { width: 100%; border-collapse: collapse; background: #FFFFFF; border-top: 2px solid var(--text-main); border-bottom: 1.5px solid var(--table-border); font-size: calc(18px * var(--font-scale)); }
+    .data-table th { background: var(--table-header); color: var(--text-main); font-weight: 700; text-align: left; padding: 10px 14px; border-bottom: 1.5px solid var(--table-border); }
+    .data-table td { padding: 10px 14px; border-bottom: 1px solid #E5E3DC; color: var(--text-main); vertical-align: middle; }
+    .data-table th.num, .data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .data-table tr.row-total td { background: var(--blue-tint); font-weight: 700; }
+    .data-table tr.row-peach td { background: var(--amber-bg); font-weight: 700; }
+
+    .table-note { font-size: calc(14.5px * var(--font-scale)); line-height: 1.55; color: var(--text-muted); margin-top: 12px; white-space: pre-line; }
+    .code-line { font-family: var(--font-mono); font-size: 15px; font-weight: 600; color: var(--blue); margin-top: 14px; }
+    .r-code-item { margin-top: 13px; }
+    .r-code-item .fn { font-family: var(--font-mono); font-size: 16px; font-weight: 600; color: var(--blue); margin-bottom: 3px; }
+    .r-code-item .desc { font-size: 15px; color: var(--text-sub); }
+
+    .big-stat-dark { font-size: calc(58px * var(--font-scale)); font-weight: 900; line-height: 1.05; letter-spacing: -0.03em; color: var(--text-main); }
+    .big-stat-blue { font-size: calc(54px * var(--font-scale)); font-weight: 900; line-height: 1.08; letter-spacing: -0.03em; color: var(--blue); }
+    .big-stat-amber { font-size: calc(52px * var(--font-scale)); font-weight: 900; line-height: 1.05; letter-spacing: -0.03em; color: var(--amber); }
+
+    .conclusion-text { margin-top: 30px; font-size: calc(20.5px * var(--font-scale)); font-weight: 800; line-height: 1.5; color: var(--blue); }
+
+    /* Final Dark Takeaway Banner (p.20) */
+    .takeaway-banner {
+      margin-top: 24px;
+      background: var(--bg-dark);
+      color: #FFFFFF;
+      padding: 22px 28px;
+      border-radius: 8px;
+      border-left: 5px solid #60A5FA;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .takeaway-banner p { font-size: 21px; font-weight: 800; line-height: 1.45; letter-spacing: -0.02em; }
+    .takeaway-banner p:first-child { color: #CBD5E1; font-size: 18px; font-weight: 600; }
+
+    /* Restrained, Beat-by-Beat Animations (No Bouncy AI Tricks) */
+    @keyframes fadeSlideUp { 0% { opacity: 0; transform: translateY(16px); } 100% { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeSlideRight { 0% { opacity: 0; transform: translateX(-16px); } 100% { opacity: 1; transform: translateX(0); } }
+    @keyframes barGrowX { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+
+    body.anim-on .slide:not(.active) .eyebrow,
+    body.anim-on .slide:not(.active) .slide-title,
+    body.anim-on .slide:not(.active) .slide-lead,
+    body.anim-on .slide:not(.active) .cover-title,
+    body.anim-on .slide:not(.active) .cover-sub,
+    body.anim-on .slide:not(.active) .cover-meta,
+    body.anim-on .slide:not(.active) .break-title,
+    body.anim-on .slide:not(.active) .break-lines p,
+    body.anim-on .slide:not(.active) .card,
+    body.anim-on .slide:not(.active) .pipe-card,
+    body.anim-on .slide:not(.active) .ed-col,
+    body.anim-on .slide:not(.active) .flow-arrow,
+    body.anim-on .slide:not(.active) .callout,
+    body.anim-on .slide:not(.active) .data-table tbody tr,
+    body.anim-on .slide:not(.active) .verdict-tag,
+    body.anim-on .slide:not(.active) .takeaway-banner { opacity: 0; animation: none !important; }
+
+    body.anim-on .slide.active .eyebrow { animation: fadeSlideUp 0.55s ease 0.06s both; }
+    body.anim-on .slide.active .slide-title { animation: fadeSlideUp 0.65s ease 0.18s both; }
+    body.anim-on .slide.active .slide-lead { animation: fadeSlideUp 0.6s ease 0.34s both; }
+    body.anim-on .slide.active .cover-title,
+    body.anim-on .slide.active .break-title { animation: fadeSlideUp 0.78s ease 0.2s both; }
+    body.anim-on .slide.active .cover-sub { animation: fadeSlideUp 0.65s ease 0.58s both; }
+    body.anim-on .slide.active .cover-meta { animation: fadeSlideUp 0.6s ease 0.85s both; }
+    body.anim-on .slide.active .break-lines p { animation: fadeSlideRight 0.65s ease 0.62s both; }
+
+    body.anim-on .slide.active .ed-col:nth-child(1),
+    body.anim-on .slide.active .grid-3 > .card:nth-child(1),
+    body.anim-on .slide.active .grid-3 > .pipe-card:nth-child(1),
+    body.anim-on .slide.active .flow-row > :nth-child(1) { animation: fadeSlideUp 0.65s ease 0.52s both; }
+    body.anim-on .slide.active .ed-col:nth-child(2),
+    body.anim-on .slide.active .grid-3 > .card:nth-child(2),
+    body.anim-on .slide.active .grid-3 > .pipe-card:nth-child(2),
+    body.anim-on .slide.active .flow-row > :nth-child(3) { animation: fadeSlideUp 0.65s ease 0.74s both; }
+    body.anim-on .slide.active .ed-col:nth-child(3),
+    body.anim-on .slide.active .grid-3 > .card:nth-child(3),
+    body.anim-on .slide.active .grid-3 > .pipe-card:nth-child(3),
+    body.anim-on .slide.active .flow-row > :nth-child(5) { animation: fadeSlideUp 0.65s ease 0.96s both; }
+    body.anim-on .slide.active .flow-row > :nth-child(7) { animation: fadeSlideUp 0.65s ease 1.18s both; }
+    body.anim-on .slide.active .flow-row > .flow-arrow { animation: fadeSlideRight 0.45s ease 0.68s both; }
+
+    body.anim-on .slide.active .split-left-wide .card,
+    body.anim-on .slide.active .split-right-wide .card { animation: fadeSlideUp 0.65s ease 0.82s both; }
+    body.anim-on .slide.active .ab-grid > .card:first-child { animation: fadeSlideRight 0.68s ease 0.52s both; }
+    body.anim-on .slide.active .ab-grid > .card:last-child { animation: fadeSlideUp 0.68s ease 0.82s both; }
+    body.anim-on .slide.active .term-bar { animation: barGrowX 0.65s ease 0.78s both; }
+
+    body.anim-on .slide.active .data-table tbody tr:nth-child(1) { animation: fadeSlideUp 0.48s ease 0.50s both; }
+    body.anim-on .slide.active .data-table tbody tr:nth-child(2) { animation: fadeSlideUp 0.48s ease 0.62s both; }
+    body.anim-on .slide.active .data-table tbody tr:nth-child(3) { animation: fadeSlideUp 0.48s ease 0.74s both; }
+    body.anim-on .slide.active .data-table tbody tr:nth-child(4) { animation: fadeSlideUp 0.48s ease 0.86s both; }
+    body.anim-on .slide.active .data-table tbody tr:nth-child(5) { animation: fadeSlideUp 0.48s ease 0.98s both; }
+    body.anim-on .slide.active .data-table tbody tr:nth-child(6) { animation: fadeSlideUp 0.48s ease 1.10s both; }
+
+    body.anim-on .slide.active .callout { animation: fadeSlideUp 0.65s ease 1.32s both; }
+    body.anim-on .slide.active .verdict-tag { animation: fadeSlideUp 0.55s ease 1.55s both; }
+    body.anim-on .slide.active .takeaway-banner { animation: fadeSlideUp 0.65s ease 1.25s both; }
+
+    .bar-rect { transform-box: fill-box; transform-origin: bottom; transition: transform 0.85s cubic-bezier(0.22,1,0.36,1); }
+    body.anim-on .slide:not(.active) .bar-rect { transform: scaleY(0); }
+    body.anim-on .slide.active .bar-rect { transform: scaleY(1); }
+    .curve-path { stroke-dasharray: 900; stroke-dashoffset: 0; transition: stroke-dashoffset 1.35s ease 0.45s; }
+    body.anim-on .slide:not(.active) .curve-path { stroke-dashoffset: 900; }
+
+    .chart-box { position: relative; width: 100%; }
+    .chart-tooltip { position: absolute; pointer-events: none; background: #131B2E; color: #FFF; padding: 8px 12px; border-radius: 6px; font-size: 13.5px; opacity: 0; transform: translate(-50%,-100%); transition: opacity 0.15s ease; white-space: nowrap; z-index: 20; }
+    .chart-tooltip.visible { opacity: 1; }
+
+
+    /* Visual Anchor Legend (Consistent Color + Korean Label across Hypothesis/Result Slides) */
+    .anchor-legend {
+      position: absolute;
+      top: 66px;
+      right: 84px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .anchor-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .anchor-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Case Compare Slide (s03b) */
+    .case-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 6px; }
+    .case-card { background: #FFFFFF; border: 1px solid var(--card-border); border-radius: 10px; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+    .meter-row { display: flex; flex-direction: column; gap: 6px; }
+    .meter-top { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; }
+    .meter-track { width: 100%; height: 10px; background: #ECEAE4; border-radius: 999px; overflow: hidden; }
+    .meter-fill { height: 100%; border-radius: 999px; transform-origin: left center; }
+    body.anim-on .slide.active .meter-fill { animation: barGrowX 0.85s cubic-bezier(0.22,1,0.36,1) 0.65s both; }
+    .case-metaphor { border-top: 1px solid #ECEAE4; padding-top: 12px; font-size: 15.5px; font-weight: 700; color: var(--text-main); }
+
+    /* Interactive 10-sec Method Simulator (s09b) */
+    .sim-btn-card {
+      background: #FFFFFF;
+      border: 1.5px solid var(--card-border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      cursor: pointer;
+      transition: border-color 0.16s, box-shadow 0.16s, background 0.16s, transform 0.16s;
+      text-align: left;
+    }
+    .sim-btn-card:hover { border-color: #94A3B8; transform: translateY(-2px); }
+    .sim-btn-card.active-cvss { border-color: #4B5563; background: #F9FAFB; box-shadow: 0 0 0 3px rgba(107,114,128,0.2); }
+    .sim-btn-card.active-epss { border-color: var(--blue); background: #F5F8FF; box-shadow: 0 0 0 3px rgba(29,78,216,0.2); }
+    .sim-btn-card.active-combo { border-color: var(--amber); background: #FFF8F1; box-shadow: 0 0 0 3px rgba(180,83,9,0.2); }
+    .sim-res-pill { font-size: 12.5px; font-weight: 800; padding: 2px 9px; border-radius: 4px; background: #F1F5F9; color: var(--text-main); }
+    .sim-row-pick td { font-weight: 800; }
+    .sim-row-pick.pick-cvss td:first-child { box-shadow: inset 5px 0 0 #4B5563; }
+    .sim-row-pick.pick-epss td:first-child { box-shadow: inset 5px 0 0 var(--blue); }
+    .sim-row-pick.pick-combo td:first-child { box-shadow: inset 5px 0 0 var(--amber); }
+    .sim-row-dim td { opacity: 0.38; }
+    .sim-row-cutoff td { opacity: 0.32; text-decoration: line-through; }
+    .sim-tag { display: inline-block; font-size: 11.5px; font-weight: 800; padding: 2px 7px; border-radius: 4px; margin-left: 7px; text-decoration: none; }
+    .sim-tag.cvss { background: #E5E7EB; color: #374151; }
+    .sim-tag.epss { background: #DBEAFE; color: #1D4ED8; }
+    .sim-tag.combo { background: #FDE8D7; color: #B45309; }
+    .sim-tag.cut { background: #FEE2E2; color: #991B1B; }
+    .sim-reset { background: #FFF; border: 1px solid #CBD5E1; color: var(--text-sub); font-size: 12.5px; font-weight: 700; padding: 4px 11px; border-radius: 6px; cursor: pointer; }
+
+
+    /* Editorial Aesthetic Polish (Restrained Keynote Precision) */
+    .slide.dark.slide-cover {
+      padding-left: 112px;
+    }
+    .slide.dark.slide-cover::after {
+      content: '';
+      position: absolute;
+      left: 72px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 4px;
+      height: 220px;
+      border-radius: 2px;
+      background: linear-gradient(180deg, #60A5FA 0%, rgba(96, 165, 250, 0.15) 100%);
+      pointer-events: none;
+    }
+    .ed-col:first-child {
+      border-top-color: var(--blue);
+    }
+    strong.hl {
+      color: var(--text-main);
+      font-weight: 800;
+    }
+    .slide.dark strong.hl {
+      color: #FFFFFF;
+    }
+    .sum-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 4px;
+      font-size: 14.5px;
+      font-weight: 800;
+    }
+    .sum-badge.pass { background: var(--green-bg); color: var(--green); }
+    .sum-badge.fail { background: var(--amber-bg); color: var(--amber-strong); }
+
+
+    /* Practical Insight & Enterprise Proposal Slide (s20b) */
+    .ins-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 2px; }
+    .ins-card { background: #FFFFFF; border: 1px solid var(--card-border); border-radius: 10px; padding: 20px 22px; display: flex; flex-direction: column; gap: 8px; }
+    .ins-card.highlight-proposal { background: #FFFBF5; border-color: #E5B98A; }
+    .roadmap-box {
+      margin-top: 22px;
+      background: var(--bg-dark);
+      color: #FFFFFF;
+      border-radius: 10px;
+      padding: 18px 24px;
+    }
+    .roadmap-head { font-size: 13.5px; font-weight: 800; color: #93B4FF; letter-spacing: 0.02em; margin-bottom: 12px; }
+    .roadmap-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .rm-step { border-left: 3.5px solid #60A5FA; padding-left: 14px; display: flex; flex-direction: column; gap: 3px; }
+    .rm-tier { font-size: 14px; font-weight: 800; color: #93B4FF; }
+    .rm-target { font-size: 17.5px; font-weight: 800; color: #FFFFFF; }
+    .rm-desc { font-size: 14.5px; color: #CBD5E1; line-height: 1.45; }
+    body.anim-on .slide:not(.active) .ins-card,
+    body.anim-on .slide:not(.active) .roadmap-box { opacity: 0; animation: none !important; }
+    body.anim-on .slide.active .ins-card:nth-child(1) { animation: fadeSlideUp 0.6s ease 0.48s both; }
+    body.anim-on .slide.active .ins-card:nth-child(2) { animation: fadeSlideUp 0.6s ease 0.68s both; }
+    body.anim-on .slide.active .ins-card:nth-child(3) { animation: fadeSlideUp 0.6s ease 0.88s both; }
+    body.anim-on .slide.active .roadmap-box { animation: fadeSlideUp 0.65s ease 1.18s both; }
+
+
+    /* Remote Sync Modal (Audience Screen) */
+    .remote-modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.78); z-index: 70; display: none; align-items: center; justify-content: center; padding: 18px; }
+    .remote-modal-bg.open { display: flex; }
+    .remote-modal { width: 460px; max-width: 100%; background: #111827; color: #F1F5F9; border: 1px solid #334155; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); }
+    .remote-code-box { background: #0B1120; border: 1.5px solid #2563EB; border-radius: 10px; padding: 14px; text-align: center; }
+    .remote-code-num { font-family: var(--font-mono); font-size: 38px; font-weight: 900; letter-spacing: 0.16em; color: #60A5FA; }
+    .remote-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,0.08); }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #94A3B8; }
+    .status-dot.ok { background: #22C55E; box-shadow: 0 0 8px #22C55E; }
+    .status-dot.warn { background: #F59E0B; }
+    .status-dot.err { background: #EF4444; }
+    .rm-inp { width: 100%; background: #1E293B; border: 1px solid #334155; border-radius: 8px; padding: 8px 11px; color: #FFF; font-size: 13.5px; font-family: var(--font-mono); }
+
+    /* Dedicated #remocon Presenter View (Laptop / Phone Responsive) */
+    .remocon-shell {
+      display: none;
+      width: 100vw;
+      height: 100vh;
+      background: #0B1120;
+      color: #F1F5F9;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    body.is-remocon .app-shell { display: none !important; }
+    body.is-remocon .remocon-shell { display: flex !important; }
+
+    .rc-top {
+      min-height: 56px;
+      padding: 8px 18px;
+      background: #111827;
+      border-bottom: 1px solid #1F2937;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .rc-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .rc-main {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      padding: 16px 18px;
+      overflow-y: auto;
+    }
+    .rc-panel {
+      background: #111827;
+      border: 1px solid #1F2937;
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .rc-preview-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #334155;
+    }
+    .rc-preview-scaler {
+      width: 1280px;
+      height: 720px;
+      transform-origin: top left;
+      pointer-events: none;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .rc-preview-scaler .slide { position: relative; opacity: 1 !important; visibility: visible !important; transform: none !important; }
+    .rc-preview-scaler .slide * { opacity: 1 !important; animation: none !important; }
+    .rc-nav-row { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; }
+    .rc-big-btn {
+      height: 56px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #1E293B;
+      color: #FFF;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .rc-big-btn.primary { background: #2563EB; border-color: #2563EB; }
+    .rc-big-btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .rc-big-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .rc-notes-area {
+      flex: 1;
+      min-height: 150px;
+      background: #0B1120;
+      border: 1px solid #334155;
+      border-radius: 9px;
+      padding: 14px;
+      color: #F8FAFC;
+      font-family: var(--font-sans);
+      font-size: 17px;
+      line-height: 1.65;
+      resize: none;
+      user-select: text;
+    }
+    .rc-sim-bar {
+      display: none;
+      padding: 12px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 9px;
+      gap: 8px;
+      flex-direction: column;
+    }
+    .rc-sim-bar.visible { display: flex; }
+    @media (max-width: 860px) {
+      .rc-main { grid-template-columns: 1fr; }
+    }
+
+    /* Chrome & Controls */
+    .control-bar { height: 54px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: rgba(11,16,29,0.92); border-top: 1px solid rgba(255,255,255,0.08); color: #CBD5E1; flex-shrink: 0; z-index: 20; }
+    .ctrl-group { display: flex; align-items: center; gap: 8px; }
+    .ctrl-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: #E2E8F0; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+    .ctrl-btn:hover:not(:disabled) { background: rgba(255,255,255,0.14); }
+    .ctrl-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .ctrl-btn.active { background: #2563EB; border-color: #2563EB; color: #FFF; }
+    .progress-wrap { flex: 1; max-width: 440px; display: flex; align-items: center; gap: 12px; }
+    .progress-track { flex: 1; height: 6px; background: rgba(255,255,255,0.12); border-radius: 999px; cursor: pointer; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg,#3B82F6,#60A5FA); transition: width 0.22s ease; }
+    .slide-counter { font-family: var(--font-mono); font-size: 13.5px; font-weight: 600; min-width: 56px; text-align: center; }
+
+    .notes-panel { width: 340px; height: 100%; background: #101727; border-left: 1px solid rgba(255,255,255,0.1); color: #E2E8F0; display: none; flex-direction: column; flex-shrink: 0; }
+    .notes-panel.open { display: flex; }
+    .notes-header { padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; justify-content: space-between; align-items: center; }
+    .timer-box { padding: 14px 18px; border-bottom: 1px solid rgba(255,255,255,0.09); display: flex; align-items: center; justify-content: space-between; }
+    .timer-display { font-family: var(--font-mono); font-size: 28px; font-weight: 700; color: #FFF; }
+    .notes-body { flex: 1; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+    .notes-textarea { flex: 1; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 12px; color: #F1F5F9; font-family: var(--font-sans); font-size: 14.5px; line-height: 1.65; resize: none; user-select: text; }
+
+    .overview-overlay { position: fixed; inset: 0; background: rgba(8,12,22,0.94); z-index: 50; display: none; flex-direction: column; padding: 24px 32px; }
+    .overview-overlay.open { display: flex; }
+    .overview-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; color: #FFF; }
+    .overview-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .thumb-card { aspect-ratio: 16/9; border-radius: 8px; padding: 12px 14px; background: var(--bg-light); color: var(--text-main); border: 2px solid transparent; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; text-align: left; }
+    .thumb-card.is-dark { background: var(--bg-dark); color: #FFF; }
+    .thumb-card.current { border-color: #3B82F6; box-shadow: 0 0 0 3px rgba(59,130,246,0.4); }
+
+    body.presentation-mode, body.presentation-mode .stage-wrapper { background: #000; }
+    body.presentation-mode .control-bar, body.presentation-mode .notes-panel { display: none !important; }
+    body.presentation-mode .deck-frame { border-radius: 0; box-shadow: none; }
+    .toast { position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%); background: #1E293B; color: #FFF; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 60; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body class="anim-on">
+  <div class="app-shell">
+    <div class="stage-wrapper">
+      <div class="stage-viewport" id="stageViewport">
+        <div class="deck-frame" id="deckFrame"></div>
+      </div>
+      <footer class="control-bar">
+        <div class="ctrl-group">
+          <button type="button" class="ctrl-btn" id="prevBtn">← 이전</button>
+          <button type="button" class="ctrl-btn" id="nextBtn">다음 →</button>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track" id="progressTrack"><div class="progress-fill" id="progressFill"></div></div>
+          <span class="slide-counter" id="slideCounter">1 / 21</span>
+        </div>
+        <div class="ctrl-group">
+          <button type="button" class="ctrl-btn" id="overviewBtn">개요 G</button>
+          <button type="button" class="ctrl-btn" id="notesBtn">메모·타이머 N</button>
+          <button type="button" class="ctrl-btn" id="remoteBtn" title="원격 리모컨 수신 설정 (R)">원격 <span id="audDot" class="status-dot" style="margin-left:2px;"></span></button>
+          <button type="button" class="ctrl-btn" id="fullscreenBtn">전체화면 F</button>
+        </div>
+      </footer>
+    </div>
+    <aside class="notes-panel" id="notesPanel">
+      <div class="notes-header"><strong>발표자 도구</strong><button type="button" class="ctrl-btn" id="closeNotesBtn" style="height:28px;">닫기</button></div>
+      <div class="timer-box">
+        <div class="timer-display" id="timerDisplay">00:00</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="ctrl-btn" id="timerToggleBtn" style="height:30px;">시작</button>
+          <button type="button" class="ctrl-btn" id="timerResetBtn" style="height:30px;">리셋</button>
+        </div>
+      </div>
+      <div class="notes-body">
+        <div id="notesSlideMeta" style="font-size:13px;color:#93B4FF;font-weight:700;"></div>
+        <textarea class="notes-textarea" id="notesTextarea" readonly></textarea>
+      </div>
+    </aside>
+  </div>
+
+  <div class="overview-overlay" id="overviewOverlay">
+    <div class="overview-top"><h2>전체 슬라이드 개요</h2><button type="button" class="ctrl-btn" id="closeOverviewBtn">닫기 Esc</button></div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+  <!-- Audience Remote Setup Modal -->
+  <div class="remote-modal-bg" id="remoteModalBg">
+    <div class="remote-modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="font-size:16px;">📡 원격 발표자 리모컨 수신</strong>
+        <button type="button" class="ctrl-btn" id="closeRemoteModalBtn" style="height:28px;">닫기</button>
+      </div>
+      <div class="remote-code-box">
+        <div style="font-size:12.5px;color:#94A3B8;margin-bottom:4px;">방 코드 (노트북 #remocon에 입력)</div>
+        <div class="remote-code-num" id="audRoomCode">----</div>
+        <div style="margin-top:8px;">
+          <span class="remote-status-pill"><span class="status-dot" id="audModalDot"></span><span id="audStatusText">연결 대기 중</span></span>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input type="text" class="rm-inp" id="audCustomRoom" placeholder="방 코드 변경 (예: 4821)" style="flex:1;" />
+        <button type="button" class="ctrl-btn active" id="audConnectBtn">연결/변경</button>
+      </div>
+      <div>
+        <div style="font-size:12px;color:#94A3B8;margin-bottom:5px;">(선택) 개인 Firebase Realtime DB URL — 학교 방화벽 극한 환경용</div>
+        <input type="text" class="rm-inp" id="audFirebaseUrl" placeholder="비워두면 자동 3중 WSS 브로커 사용" />
+      </div>
+      <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="ctrl-btn" id="copyRemoconUrlBtn">📋 리모컨 주소(#remocon) 복사</button>
+        <button type="button" class="ctrl-btn" id="openRemoconHereBtn">이 창을 리모컨으로 전환</button>
+      </div>
+      <div style="font-size:12px;color:#94A3B8;line-height:1.5;">
+        • GitHub Pages에 올린 뒤 강의실 PC는 기본 주소, 노트북은 <code>#remocon</code> 주소로 접속하세요.<br/>
+        • 연결 후 닫기를 누르고 <code>F</code> 키로 전체화면을 켜면 강의실 화면에 UI가 전혀 보이지 않습니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated #remocon Presenter View -->
+  <div class="remocon-shell" id="remoconShell">
+    <header class="rc-top">
+      <div class="rc-group">
+        <strong style="font-size:15px;">🎛️ 발표자 리모컨</strong>
+        <input type="text" class="rm-inp" id="rcRoomInput" placeholder="방 코드 4자리" style="width:124px;height:34px;" />
+        <button type="button" class="ctrl-btn active" id="rcConnectBtn">연결</button>
+        <span class="remote-status-pill"><span class="status-dot" id="rcDot"></span><span id="rcStatusText">미연결</span></span>
+      </div>
+      <div class="rc-group">
+        <span id="rcTimerDisplay" style="font-family:var(--font-mono);font-size:20px;font-weight:800;margin-right:4px;">00:00</span>
+        <button type="button" class="ctrl-btn" id="rcTimerStartBtn">타이머 시작</button>
+        <button type="button" class="ctrl-btn" id="rcTimerResetBtn">리셋</button>
+        <button type="button" class="ctrl-btn" id="rcResyncBtn" title="강의실 PC에 현재 슬라이드 강제 재전송">강제 동기화</button>
+        <button type="button" class="ctrl-btn" id="rcExitBtn">청중 화면으로</button>
+      </div>
+    </header>
+    <div class="rc-main">
+      <div class="rc-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;color:#93B4FF;" id="rcCurLabel">현재 슬라이드 1 / 24</strong>
+          <span style="font-size:12.5px;color:#94A3B8;" id="rcAckLabel">강의실 PC 동기화 대기</span>
+        </div>
+        <div class="rc-preview-box" id="rcCurBox"><div class="rc-preview-scaler" id="rcCurScaler"></div></div>
+        <div class="rc-nav-row">
+          <button type="button" class="rc-big-btn" id="rcPrevBtn">← 이전</button>
+          <span id="rcCounter" style="font-family:var(--font-mono);font-size:20px;font-weight:800;min-width:74px;text-align:center;">1 / 24</span>
+          <button type="button" class="rc-big-btn primary" id="rcNextBtn">다음 →</button>
+        </div>
+        <div class="rc-sim-bar" id="rcSimBar">
+          <div style="font-size:13px;font-weight:800;color:#FCD34D;">⚡ 11번 슬라이드 원격 시뮬레이터 제어 (강의실 PC 실시간 반영)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="ctrl-btn" data-rc-sim="cvss">① CVSS 순</button>
+            <button type="button" class="ctrl-btn" data-rc-sim="epss">② EPSS 순</button>
+            <button type="button" class="ctrl-btn active" data-rc-sim="combo">③ 결합</button>
+            <button type="button" class="ctrl-btn" data-rc-sim="reset">초기화</button>
+          </div>
+        </div>
+      </div>
+      <div class="rc-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:14px;color:#94A3B8;">다음 슬라이드 미리보기</strong>
+          <span style="font-size:12.5px;color:#64748B;" id="rcNextTitle">-</span>
+        </div>
+        <div class="rc-preview-box" id="rcNextBox" style="max-height:220px;"><div class="rc-preview-scaler" id="rcNextScaler"></div></div>
+        <div style="font-size:13.5px;font-weight:700;color:#93B4FF;margin-top:4px;">발표 메모 (현재 슬라이드)</div>
+        <textarea class="rc-notes-area" id="rcNotesArea" placeholder="발표 메모..."></textarea>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" class="rm-inp" id="rcFirebaseUrl" placeholder="(선택) Firebase DB URL (강의실 PC와 동일하게 입력)" style="font-size:12px;height:32px;" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="application/json" id="deck-data">
+{
+  "schemaVersion": "2.2",
+  "meta": {
+    "title": "데이터로 검증한 보안 취약점 패치 우선순위 — 팀 Ventura",
+    "accentColor": "#1D4ED8",
+    "amberColor": "#B45309",
+    "animSpeed": 1.0,
+    "animEnabled": true,
+    "fontScale": 1.0
+  },
+  "slides": [
+    {
+      "id": "s01",
+      "layout": "cover",
+      "theme": "dark",
+      "eyebrow": "팀 Ventura",
+      "title": "데이터로 검증한\n보안 취약점 패치 우선순위",
+      "subtitle": "CVSS · EPSS · 결합 방식의 실제 공격 방어력 비교",
+      "metaText": "소프트웨어학과 · 공은호, 남윤지",
+      "notes": "안녕하세요, 팀 Ventura의 공은호, 남윤지입니다. 오늘은 데이터로 검증한 보안 취약점 패치 우선순위를 주제로 발표하겠습니다."
+    },
+    {
+      "id": "s02",
+      "layout": "flow",
+      "theme": "light",
+      "eyebrow": "주제를 고른 이유",
+      "title": "보안 수업에서 배운 ‘취약점’에서 시작했습니다",
+      "cards": [
+        {
+          "title": "보안 수업",
+          "body": "**CSRF, XSS** 같은 취약점의 원리와 유형을 배웠습니다."
+        },
+        {
+          "title": "CVE와 CVSS 발견",
+          "body": "실제 결함 사례마다 **고유 번호(CVE)**와 **위험 점수(CVSS)**가 붙는다는 걸 알게 됐습니다."
+        },
+        {
+          "title": "궁금증",
+          "body": "**CVSS 점수가 높은 취약점**이 실제로 더 많이 공격당할까?"
+        }
+      ],
+      "callout": {
+        "pill": "개념 구분",
+        "text": "**CSRF · XSS**는 공격의 ‘유형’, **CVE**는 개별 결함 사례이며, **CVSS**는 각 CVE마다 매겨지는 0~10점 점수입니다."
+      },
+      "notes": "수업에서 배운 CSRF, XSS 같은 취약점 유형에서 출발해, 실제 개별 결함 사례인 CVE와 그 점수인 CVSS의 실효성에 의문을 갖게 되었습니다."
+    },
+    {
+      "id": "s03",
+      "layout": "term-cards",
+      "theme": "light",
+      "eyebrow": "핵심 지표",
+      "title": "이 발표에 나오는 세 가지 기준",
+      "cards": [
+        {
+          "acronym": "CVSS",
+          "fullEn": "Common Vulnerability Scoring System",
+          "fullKo": "",
+          "barColor": "#9CA3AF",
+          "titleColor": "#64748B",
+          "title": "피해 크기 점수 (0~10점)",
+          "body": "뚫렸을 때 **피해가 얼마나 큰지** 매긴 점수입니다.\n예: 원격 완전 장악 = 9.8점",
+          "analogy": "핵심: 피해 심각도"
+        },
+        {
+          "acronym": "EPSS",
+          "fullEn": "Exploit Prediction Scoring System",
+          "fullKo": "",
+          "barColor": "#1D4ED8",
+          "titleColor": "#1D4ED8",
+          "title": "공격 확률 점수 (0~100%)",
+          "body": "**30일 안에 실제 공격에 쓰일 확률**입니다.\n국제 보안단체 FIRST가 매일 산출합니다.",
+          "analogy": "핵심: 실제 악용 가능성"
+        },
+        {
+          "acronym": "KEV",
+          "fullEn": "Known Exploited Vulnerabilities",
+          "fullKo": "",
+          "barColor": "#111827",
+          "titleColor": "#111827",
+          "title": "실제 공격 명단 (약 1,800개)",
+          "body": "미국 CISA가 **실제 해킹 증거를 확인**한 취약점만 올리는 공식 명단입니다.",
+          "analogy": "핵심: 실험의 정답지"
+        }
+      ],
+      "notes": "발표의 세 가지 기준입니다. CVSS는 피해 크기, EPSS는 30일 내 공격 확률, KEV는 실제 해킹이 확인된 정답지입니다."
+    },
+    {
+      "id": "s03b",
+      "layout": "case-compare",
+      "theme": "light",
+      "eyebrow": "사례로 이해하기",
+      "title": "하나만 먼저 고친다면, 무엇을 선택하시겠습니까?",
+      "cases": [
+        {
+          "name": "취약점 A",
+          "accent": "#64748B",
+          "cvss": 9.8,
+          "epss": 1,
+          "desc": "뚫리면 치명적이지만, 공격 조건이 까다롭고 공개된 공격 코드도 없음",
+          "metaphor": "피해는 크지만 당장 뚫릴 가능성은 낮음"
+        },
+        {
+          "name": "취약점 B",
+          "accent": "#1D4ED8",
+          "cvss": 7.5,
+          "epss": 85,
+          "desc": "피해는 다소 덜하지만, 공격 코드가 공개돼 당장 해킹에 쓰일 수 있음",
+          "metaphor": "당장 공격에 악용될 위험이 매우 높음"
+        }
+      ],
+      "callout": {
+        "pill": "KEV · 정답지",
+        "text": "이 중 실제로 해킹당해 공식 명단에 오른 취약점이 **KEV**입니다. 우리는 **CVSS**와 **EPSS** 중 누가 KEV를 더 잘 맞히는지 비교합니다."
+      },
+      "notes": "가상 사례 A와 B입니다. 피해 크기(CVSS)와 당장 공격당할 확률(EPSS)은 다를 수 있으며, 실제 해킹 여부(KEV)로 두 기준을 채점합니다."
+    },
+    {
+      "id": "s04",
+      "layout": "editorial-cols",
+      "theme": "light",
+      "eyebrow": "배경과 목표",
+      "title": "모든 취약점을 고칠 수 있어도, 대응 순서는 필수입니다",
+      "columns": 3,
+      "items": [
+        {
+          "kicker": "01 · 배경",
+          "title": "동시에 다 고칠 수는 없다",
+          "body": "대기업도 **호환성 검증·서비스 중단** 때문에 수만 건을 한꺼번에 패치할 수 없습니다."
+        },
+        {
+          "kicker": "02 · 질문",
+          "title": "CVSS 순이 최선일까?",
+          "body": "공격자는 패치를 기다려 주지 않습니다. **CVSS와 EPSS 중 어떤 순서**가 실제 해킹을 더 잘 막을까요?"
+        },
+        {
+          "kicker": "03 · 목표",
+          "title": "실효성 있는 기준 제안",
+          "body": "데이터로 방어력을 검증해 **기업이 바로 쓸 수 있는 우선순위 기준**을 제안합니다."
+        }
+      ],
+      "notes": "여력이 충분한 대기업이라도 운영 안정성 때문에 동시 패치는 불가능하므로, 무엇을 먼저 막느냐의 순서 자체가 핵심입니다."
+    },
+    {
+      "id": "s05",
+      "layout": "editorial-cols",
+      "theme": "light",
+      "eyebrow": "주제 구체화",
+      "title": "초기 주제: 같은 점수인데 왜 공격 여부가 다를까?",
+      "lead": "패치 시점·공격 코드 공개 여부를 모아 ‘원인’을 밝히려 했으나 두 가지 한계가 있었습니다.",
+      "columns": 2,
+      "items": [
+        {
+          "kicker": "한계 1",
+          "title": "수집 규모가 너무 큼",
+          "body": "제조사마다 패치 날짜 형식이 달라 수만 건을 일일이 수작업으로 모아야 했습니다."
+        },
+        {
+          "kicker": "한계 2",
+          "title": "실무적 의미 부족",
+          "body": "원인보다 **“그래서 무엇을 먼저 고쳐야 하는가”**가 현장에 더 직접적인 질문이었습니다."
+        }
+      ],
+      "conclusion": "→ ‘원인 분석’에서 ‘패치 우선순위 검증’으로 방향을 전환했습니다.",
+      "notes": "초기 원인 분석 주제의 한계를 넘어, 현업에 직접 도움이 되는 패치 우선순위 검증으로 주제를 좁혔습니다."
+    },
+    {
+      "id": "s06",
+      "layout": "dark-break",
+      "theme": "dark",
+      "eyebrow": "핵심 연구 질문",
+      "title": "우선 패치 대상(1% · 5% · 10%)을 고를 때,\n어떤 기준이 실제 공격을 가장 많이 막을까?",
+      "lines": [
+        "약 15만 개 후보 중 먼저 대응할 상위 구간을 뽑아 세 가지 기준의 방어력을 비교합니다."
+      ],
+      "chips": [
+        "① CVSS(피해) 순",
+        "② EPSS(확률) 순",
+        "③ 결합(7점↑ + 확률)"
+      ],
+      "notes": "첫 장에서 제시한 패치 우선순위를 검증하기 위해, 먼저 대응할 1%·5%·10% 구간에서 세 가지 정렬 기준을 비교합니다."
+    },
+    {
+      "id": "s07",
+      "layout": "split-table",
+      "theme": "light",
+      "tableSide": "right",
+      "eyebrow": "우선순위와 패치 범위",
+      "title": "1% · 5% · 10% = 먼저 대응할 우선 패치 범위",
+      "cards": [
+        {
+          "title": "왜 우선순위가 필수인가요?",
+          "body": "① **동시 패치 불가**: 테스트·서비스 중단 리스크\n② **공격 시간창**: 패치 순서가 곧 침해 여부\n③ **보안 적정선**: **투자 대비 효과를 위해 보안 적정선 선정**"
+        }
+      ],
+      "table": {
+        "headers": [
+          "우선 패치 범위",
+          "고르는 개수 (약 15만 개 중)",
+          "대응 단계"
+        ],
+        "aligns": [
+          "left",
+          "right",
+          "left"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "상위 1%",
+              "약 1,500개",
+              "긴급 대응"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "상위 5%",
+              "약 7,800개",
+              "단기 집중"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "상위 10%",
+              "약 15,600개",
+              "정기 패치"
+            ],
+            "highlight": ""
+          }
+        ],
+        "note": "긴급(1%)부터 정기(10%)까지 모든 단계에서 결론이 일관되는지 확인했습니다."
+      },
+      "notes": "대기업이라도 운영 안정성과 투자 대비 효과(보안 적정선) 때문에 단계별 우선 패치가 필수입니다."
+    },
+    {
+      "id": "s08",
+      "layout": "split-table",
+      "theme": "light",
+      "tableSide": "left",
+      "eyebrow": "데이터 범위",
+      "title": "후보 15만 개와 비율(%) 기준의 근거",
+      "tableCaption": "2025년 4월 1일 기준 후보 산출",
+      "table": {
+        "headers": [
+          "단계",
+          "개수"
+        ],
+        "aligns": [
+          "left",
+          "right"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "공개된 취약점 전체",
+              "287,717"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "− CVSS v3.1 점수 없음 (구버전)",
+              "−130,195"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "− EPSS 점수 없음",
+              "−1"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "− 이미 KEV에 등재됨",
+              "−1,313"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "= 평가 후보",
+              "156,208"
+            ],
+            "highlight": "total"
+          }
+        ],
+        "note": "매달 새 취약점이 늘어 2026년 5월에는 209,136개로 증가했습니다."
+      },
+      "cards": [
+        {
+          "title": "고정 개수 대신 비율(%)을 쓴 이유",
+          "body": "후보 수가 매달 **15.6만 → 20.9만 개**로 늘어나므로 비율 기준으로 공정하게 비교했습니다."
+        },
+        {
+          "title": "전 구간(0.1%~20%) 결과 동일",
+          "body": "20%까지 넓혀도 **EPSS가 우세(60% 대 49%)**했습니다."
+        }
+      ],
+      "notes": "2025년 4월 기준 15.6만 개의 후보를 구성했고, 후보 수가 매달 변하므로 퍼센트 기준을 썼습니다."
+    },
+    {
+      "id": "s09",
+      "layout": "methods-pipeline",
+      "theme": "light",
+      "eyebrow": "비교한 방법",
+      "title": "15만 개를 정렬하는 세 가지 방법",
+      "lead": "세 방법 모두 똑같이 **상위 1,500개(1%)**를 고릅니다. 차이는 정렬 기준뿐입니다.",
+      "methods": [
+        {
+          "title": "① CVSS(피해) 순",
+          "color": "#4B5563",
+          "bg": "#F3F4F6",
+          "steps": [
+            "15만 개 후보",
+            "CVSS 높은 순 정렬",
+            "상위 1,500개 선택"
+          ],
+          "summary": "10점 · 9.8점 등 피해 최고점만 선택"
+        },
+        {
+          "title": "② EPSS(확률) 순",
+          "color": "#1D4ED8",
+          "bg": "#EFF6FF",
+          "steps": [
+            "15만 개 후보",
+            "EPSS 높은 순 정렬",
+            "상위 1,500개 선택"
+          ],
+          "summary": "점수가 낮아도 공격 확률 순으로 선택"
+        },
+        {
+          "title": "③ 결합 (7점↑ + 확률)",
+          "color": "#B45309",
+          "bg": "#FFF7ED",
+          "steps": [
+            "CVSS 7점(High) 이상 필터",
+            "남은 후보 EPSS 정렬",
+            "상위 1,500개 선택"
+          ],
+          "summary": "심각한 것만 남긴 뒤 확률 순으로 선택"
+        }
+      ],
+      "notes": "CVSS 순, EPSS 순, 그리고 공식 High 등급인 7점 이상으로 먼저 거른 뒤 EPSS 순으로 정렬하는 결합 방식 세 가지를 비교합니다."
+    },
+    {
+      "id": "s09b",
+      "layout": "method-sim",
+      "theme": "light",
+      "eyebrow": "10초 시뮬레이션 · 예시",
+      "title": "취약점 6개 중 2개만 먼저 고친다면?",
+      "table": {
+        "headers": [
+          "취약점",
+          "CVSS(피해)",
+          "EPSS(확률)",
+          "실제 공격(KEV)"
+        ],
+        "aligns": [
+          "left",
+          "right",
+          "right",
+          "left"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "A",
+              "9.8",
+              "1%",
+              "없음"
+            ],
+            "highlight": "",
+            "cvssNum": 9.8
+          },
+          {
+            "cells": [
+              "B",
+              "9.8",
+              "3%",
+              "없음"
+            ],
+            "highlight": "",
+            "cvssNum": 9.8
+          },
+          {
+            "cells": [
+              "C",
+              "8.1",
+              "70%",
+              "공격당함"
+            ],
+            "highlight": "peach",
+            "cvssNum": 8.1
+          },
+          {
+            "cells": [
+              "D",
+              "7.5",
+              "40%",
+              "공격당함"
+            ],
+            "highlight": "peach",
+            "cvssNum": 7.5
+          },
+          {
+            "cells": [
+              "E",
+              "5.0",
+              "55%",
+              "없음"
+            ],
+            "highlight": "",
+            "cvssNum": 5.0
+          },
+          {
+            "cells": [
+              "F",
+              "4.3",
+              "10%",
+              "없음"
+            ],
+            "highlight": "",
+            "cvssNum": 4.3
+          }
+        ],
+        "note": "※ 가상 예시 — 오른쪽 버튼을 클릭해 선택 결과를 비교해 보세요."
+      },
+      "methods": [
+        {
+          "key": "cvss",
+          "title": "① CVSS(피해) 순 → A, B",
+          "color": "#4B5563",
+          "picks": [
+            "A",
+            "B"
+          ],
+          "cutoff": false,
+          "result": "0 / 2 적중",
+          "desc": "9.8점만 고르다 실제 공격을 하나도 못 잡음"
+        },
+        {
+          "key": "epss",
+          "title": "② EPSS(확률) 순 → C, E",
+          "color": "#1D4ED8",
+          "picks": [
+            "C",
+            "E"
+          ],
+          "cutoff": false,
+          "result": "1 / 2 적중",
+          "desc": "피해가 작은 5.0점짜리 E가 섞임"
+        },
+        {
+          "key": "combo",
+          "title": "③ 결합(7점↑+확률) → C, D",
+          "color": "#B45309",
+          "picks": [
+            "C",
+            "D"
+          ],
+          "cutoff": true,
+          "result": "2 / 2 적중",
+          "desc": "7점 미만 제외 후 심각한 2개를 모두 적중"
+        }
+      ],
+      "notes": "오른쪽 버튼을 순서대로 클릭하며 세 방식이 실제로 어떤 취약점을 고르는지 시연합니다."
+    },
+    {
+      "id": "s10",
+      "layout": "split-code",
+      "theme": "light",
+      "eyebrow": "데이터와 도구",
+      "title": "공개 데이터 3종을 R로 병합 · 분석했습니다",
+      "table": {
+        "headers": [
+          "자료",
+          "내용",
+          "규모"
+        ],
+        "aligns": [
+          "left",
+          "left",
+          "right"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "NVD (미국 취약점 DB)",
+              "CVE 번호 · 공개일 · CVSS",
+              "425,782건"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "EPSS (FIRST)",
+              "매월 1일 공격 확률",
+              "14개 파일"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "CISA KEV",
+              "실제 공격 명단 · 등재일",
+              "1,781건"
+            ],
+            "highlight": ""
+          }
+        ],
+        "note": "Python으로 NVD JSON을 전처리한 뒤, R에서 CVE 번호 기준으로 3종 데이터를 병합했습니다."
+      },
+      "codeCard": {
+        "title": "R (RStudio) · data.table",
+        "items": [
+          {
+            "fn": "fread()",
+            "desc": "대용량 파일 고속 로드"
+          },
+          {
+            "fn": "merge()",
+            "desc": "CVE 번호 기준 3종 병합"
+          },
+          {
+            "fn": "order(-epss)",
+            "desc": "점수 내림차순 정렬"
+          },
+          {
+            "fn": "wilcox.test() · p.adjust()",
+            "desc": "통계적 유의성 검정"
+          }
+        ]
+      },
+      "notes": "NVD, EPSS, KEV 3종 공개 데이터를 Python 전처리와 R data.table로 병합해 분석했습니다."
+    },
+    {
+      "id": "s11",
+      "layout": "flow",
+      "theme": "light",
+      "eyebrow": "실험 절차",
+      "title": "매달 1일 ‘미리 고르고, 30일 뒤 채점’ × 14개월",
+      "cards": [
+        {
+          "step": "STEP 1",
+          "title": "시점 설정",
+          "body": "2025.04 ~ 2026.05\n매달 1일, **총 14회**"
+        },
+        {
+          "step": "STEP 2",
+          "title": "후보 구성",
+          "body": "이미 KEV인 건 제외\n**15만~21만 개**"
+        },
+        {
+          "step": "STEP 3",
+          "title": "우선 선택",
+          "body": "세 방법으로 각각\n**1% · 5% · 10%** 선택"
+        },
+        {
+          "step": "STEP 4",
+          "title": "30일 뒤 채점",
+          "body": "신규 KEV 등재 건 중\n미리 고른 비율(**포착률**)"
+        }
+      ],
+      "callout": {
+        "pill": "포착률",
+        "text": "30일 동안 KEV에 새로 오른 취약점 중 **내 목록에 미리 들어 있던 비율** (14개월간 신규 등재 총 **164개**)"
+      },
+      "notes": "14개월간 매달 1일마다 백테스트를 반복하며 30일 뒤 신규 KEV 164건에 대한 포착률을 측정했습니다."
+    },
+    {
+      "id": "s12",
+      "layout": "editorial-cols",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 1",
+      "title": "같은 개수라면, EPSS가 CVSS보다 더 많이 맞힐 것이다",
+      "columns": 3,
+      "items": [
+        {
+          "kicker": "핵심 예상",
+          "title": "EPSS의 더 높은 포착률",
+          "body": "같은 1,500개를 골라도 **EPSS 목록**에 실제 공격당한 취약점이 더 많을 것입니다."
+        },
+        {
+          "kicker": "설정 근거",
+          "title": "공격 의도 반영 여부",
+          "body": "CVSS는 **피해 크기**만 볼 뿐, 해커가 실제로 노리는지는 보지 않습니다."
+        },
+        {
+          "kicker": "검증 방식",
+          "title": "14개월 격차 검정",
+          "body": "매달 **EPSS − CVSS 포착률**이 꾸준히 0보다 큰지 윌콕슨 검정으로 확인했습니다.",
+          "code": "order() · wilcox.test()"
+        }
+      ],
+      "notes": "가설 1은 같은 예산이라면 EPSS 순이 CVSS 순보다 실제 공격을 더 많이 포착할 것이라는 예상입니다."
+    },
+    {
+      "id": "s13",
+      "layout": "bar-chart",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 1 · 결과",
+      "title": "EPSS가 3~5배 더 많이 맞혔습니다",
+      "chart": {
+        "legend": "· 14달 평균 포착률",
+        "series": [
+          {
+            "label": "1% 예산",
+            "cvss": 4.5,
+            "epss": 22.6
+          },
+          {
+            "label": "5% 예산",
+            "cvss": 9.9,
+            "epss": 47.0
+          },
+          {
+            "label": "10% 예산",
+            "cvss": 18.5,
+            "epss": 53.6
+          }
+        ]
+      },
+      "analogy": "1% 예산 기준, 실제 공격 100건 중 **CVSS는 약 5건**, **EPSS는 약 23건**을 미리 포착했습니다.",
+      "stats": [
+        {
+          "value": "0 / 14",
+          "label": "CVSS가 EPSS를 이긴 달",
+          "style": "dark"
+        },
+        {
+          "value": "p ≈ 0.005",
+          "label": "우연일 확률 0.5% (통계적으로 유의)",
+          "style": "blue"
+        }
+      ],
+      "verdict": {
+        "text": "가설 1 · 채택",
+        "status": "pass"
+      },
+      "notes": "모든 예산에서 EPSS가 3~5배 높았고, 14달 중 CVSS가 앞선 달은 단 한 번도 없었습니다."
+    },
+    {
+      "id": "s14",
+      "layout": "h2-matrix",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 2",
+      "title": "점수는 낮아도 확률이 높은 쪽이 더 자주 공격당할 것이다",
+      "items": [
+        {
+          "kicker": "설정 근거",
+          "title": "해커는 ‘쉽게 쓸 수 있는’ 취약점을 선택",
+          "body": "공격 도구가 풀려 악용하기 쉬운 취약점이, 이론상 피해만 큰 취약점보다 더 자주 노려집니다."
+        },
+        {
+          "kicker": "검증 방식",
+          "title": "14개월간 두 그룹 등재율 비교",
+          "body": "매달 각 그룹의 **30일 내 KEV 등재 비율(등재율)**을 14개월간 비교했습니다.",
+          "code": "cvss < 9 & percentile ≥ 0.90"
+        }
+      ],
+      "notes": "가설 2는 2×2 매트릭스처럼 점수는 9점 미만이지만 확률이 높은 A 그룹과, 점수는 높지만 확률이 낮은 B 그룹의 공격 빈도를 비교합니다."
+    },
+    {
+      "id": "s15",
+      "layout": "ab-compare",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 2 · 결과",
+      "title": "점수는 낮지만 확률이 높은 쪽이 5.7배 더 자주 공격당했습니다",
+      "groupA": {
+        "name": "A 그룹",
+        "cond": "CVSS 9점 미만 · EPSS 상위 10%",
+        "meta": "월평균 6,197개 · 실제 공격 43건",
+        "value": "0.0486",
+        "suffix": "%",
+        "decimals": 4,
+        "sub": "10만 개 중 약 49개 공격당함"
+      },
+      "groupB": {
+        "name": "B 그룹",
+        "cond": "CVSS 9점 이상 · EPSS 상위 10% 밖",
+        "meta": "월평균 22,413개 · 실제 공격 27건",
+        "value": "0.0086",
+        "suffix": "%",
+        "decimals": 4,
+        "sub": "10만 개 중 약 9개 공격당함"
+      },
+      "ratio": {
+        "value": "5.7",
+        "suffix": "배",
+        "decimals": 1,
+        "label": "A가 더 높음"
+      },
+      "footerLines": [
+        "14달 중 11달 A가 우세 · p = 0.0017 (우연일 확률 0.17%)",
+        "모수가 3.6배 작은 A 그룹에서 실제 공격 건수(43건)가 오히려 더 많았습니다."
+      ],
+      "verdict": {
+        "text": "가설 2 · 채택",
+        "status": "pass"
+      },
+      "notes": "점수가 낮은 A 그룹의 등재율이 B 그룹보다 5.7배 높았고, 절대 공격 건수도 더 많았습니다."
+    },
+    {
+      "id": "s16",
+      "layout": "editorial-cols",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 3",
+      "title": "두 점수를 섞으면(결합), 많이 맞히면서 심각한 것도 지킬 것이다",
+      "columns": 3,
+      "items": [
+        {
+          "kicker": "핵심 예상",
+          "title": "포착률과 심각도의 균형",
+          "body": "**7점 이상**으로 거른 뒤 EPSS 순으로 고르면, 많이 맞히면서 저위험 취약점을 배제할 수 있습니다."
+        },
+        {
+          "kicker": "설정 근거",
+          "title": "현장은 두 지표 모두 중요",
+          "body": "실무에서는 **공격 가능성**과 **피해 치명도** 어느 쪽도 포기할 수 없습니다."
+        },
+        {
+          "kicker": "검증 방식",
+          "title": "두 조건 동시 만족 월수",
+          "body": "① CVSS 순보다 높은 포착률 ② EPSS 순보다 높은 평균 CVSS를 **동시에 만족한 달**을 셌습니다.",
+          "code": "cvss ≥ 7 → order(-epss)"
+        }
+      ],
+      "notes": "가설 3은 7점 이상 필터링과 EPSS 정렬을 결합하면 포착률과 심각도의 균형을 가장 잘 맞출 것이라는 예상입니다."
+    },
+    {
+      "id": "s17",
+      "layout": "split-table",
+      "theme": "light",
+      "showAnchor": true,
+      "tableSide": "left-stats",
+      "eyebrow": "가설 3 · 결과",
+      "title": "결합 방식이 ‘가장 균형 잡힌’ 방법이었습니다",
+      "table": {
+        "headers": [
+          "방법 (1% 예산)",
+          "포착률",
+          "평균 CVSS"
+        ],
+        "aligns": [
+          "left",
+          "right",
+          "right"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "① CVSS(피해) 순",
+              "4.5%",
+              "9.88점"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "② EPSS(확률) 순",
+              "22.6%",
+              "8.61점"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "③ 결합(7점↑+확률)",
+              "23.5% (최고)",
+              "8.97점 (상승)"
+            ],
+            "highlight": "peach"
+          }
+        ],
+        "note": "포착률 **23.5%**로 가장 높으면서, 평균 피해 점수도 **8.97점**으로 EPSS 단독(8.61점)보다 높았습니다."
+      },
+      "statsTitle": "두 조건 동시 만족 (14달 중)",
+      "statsSub": "CVSS보다 높은 포착률 & EPSS보다 높은 평균 피해",
+      "stats": [
+        {
+          "value": "10",
+          "label": "1% 예산"
+        },
+        {
+          "value": "14",
+          "label": "5% 예산"
+        },
+        {
+          "value": "13",
+          "label": "10% 예산"
+        }
+      ],
+      "statsNote": "결합이 EPSS보다 덜 맞힌 달은 14개월 통틀어 단 1회뿐이었습니다.",
+      "verdict": {
+        "text": "가설 3 · 채택",
+        "status": "pass"
+      },
+      "notes": "결합 방식은 포착률 23.5%로 최고치를 기록하면서도 평균 피해 점수를 8.97점으로 끌어올렸습니다."
+    },
+    {
+      "id": "s18",
+      "layout": "editorial-cols",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 4",
+      "title": "두 방법의 포착률 격차는 1%에서 가장 클 것이다",
+      "columns": 3,
+      "items": [
+        {
+          "kicker": "핵심 예상",
+          "title": "가장 빠듯할 때 최대 격차",
+          "body": "고르는 개수가 가장 적은 **1% 예산**에서 두 기준의 차이가 가장 클 것이라 예상했습니다."
+        },
+        {
+          "kicker": "설정 근거",
+          "title": "많이 고를수록 목록이 겹침",
+          "body": "10%·20%로 늘릴수록 두 목록이 겹치며 격차가 줄어들기 때문입니다."
+        },
+        {
+          "kicker": "검증 방식",
+          "title": "0.1% ~ 20% 전 구간 스캔",
+          "body": "0.1% 간격으로 **EPSS − CVSS 격차(%p)**가 최대인 지점을 찾았습니다.",
+          "code": "seq(0.1, 20, by = 0.1)"
+        }
+      ],
+      "callout": {
+        "pill": "관전 포인트",
+        "text": "앞선 세 가설은 모두 맞았습니다. 이 네 번째 가설도 예상대로 맞았을까요?"
+      },
+      "notes": "마지막 가설 4입니다. 예산이 가장 적은 1%에서 격차가 최대일 것이라 예상했지만 결과는 달랐습니다."
+    },
+    {
+      "id": "s19",
+      "layout": "curve-chart",
+      "theme": "light",
+      "showAnchor": true,
+      "eyebrow": "가설 4 · 결과 (예상과 달랐던 점)",
+      "title": "격차 최대 지점은 1%가 아니라 4.3%였습니다",
+      "chart": {
+        "title": "EPSS(확률) − CVSS(피해) 포착률 격차 (%p)",
+        "subtitle": "음영 구간(1% ~ 4.3%): CVSS 9.8점 동점 더미",
+        "xLabel": "우선 패치 범위(예산) →",
+        "note": "주요 지점 개략도 (원본: capture_curve.png)",
+        "points": [
+          {
+            "budget": "1%",
+            "gap": 18.1,
+            "label": "1%: 18.1%p",
+            "isPeak": false
+          },
+          {
+            "budget": "4.3%",
+            "gap": 38.7,
+            "label": "4.3%: 38.7%p (최대)",
+            "isPeak": true
+          },
+          {
+            "budget": "10%",
+            "gap": 35.1,
+            "label": "10%: 35.1%p",
+            "isPeak": false
+          },
+          {
+            "budget": "20%",
+            "gap": 11.7,
+            "label": "20%: 11.7%p",
+            "isPeak": false
+          }
+        ]
+      },
+      "paragraphs": [
+        "**반전 결과**: 1%(18.1%p)가 아니라 **4.3%(38.7%p)**에서 격차가 최대였습니다.",
+        "**원인 — 9.8점 동점 더미**: 매달 9.8점짜리가 평균 **21,734개**나 몰려 있어, 1~4% 구간에서 CVSS 순은 동점 더미 안에서 무작위 선택만 반복했습니다.",
+        "**검증**: 9.8점 내부 순서를 50번 무작위로 섞어도 CVSS는 EPSS를 이기지 못했습니다."
+      ],
+      "verdict": {
+        "text": "가설 4 · 기각 (틀림)",
+        "status": "fail"
+      },
+      "notes": "9.8점 동점이 매달 2만 개 넘게 쌓여 1~4.3% 구간에서 CVSS가 제자리걸음을 한 반면, EPSS가 치고 올라가 4.3%에서 최대 격차가 발생했습니다."
+    },
+    {
+      "id": "s20",
+      "layout": "summary-table",
+      "theme": "light",
+      "eyebrow": "검증 요약",
+      "title": "맞은 것과 틀린 것",
+      "table": {
+        "headers": [
+          "가설",
+          "결과",
+          "핵심 근거"
+        ],
+        "aligns": [
+          "left",
+          "left",
+          "left"
+        ],
+        "rows": [
+          {
+            "cells": [
+              "1. EPSS가 CVSS보다 잘 맞힌다",
+              "맞음",
+              "1% 예산 22.6% 대 4.5%, CVSS 승리 0회"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "2. 점수는 낮아도 확률 높은 쪽이 더 위험하다",
+              "맞음",
+              "실제 공격 등재율 5.7배 차이"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "3. 결합 방식이 가장 균형 잡힌다",
+              "맞음",
+              "포착률 최고(23.5%), 평균 CVSS도 상승"
+            ],
+            "highlight": ""
+          },
+          {
+            "cells": [
+              "4. 포착률 격차는 1%에서 가장 크다",
+              "틀림",
+              "최대 지점은 4.3% (9.8점 동점 2.1만 개)"
+            ],
+            "highlight": ""
+          }
+        ]
+      },
+      "conclusions": [
+        "점수가 높다고 먼저 공격당하는 것은 아니었습니다.",
+        "대기업이든 중소기업이든, CVSS 단독 우선순위는 한계가 명확했습니다."
+      ],
+      "footnote": "한계: KEV는 확인된 공격만 포함(월 5~25건)하며, CVSS는 2026년 11월 최신 기준 값입니다.",
+      "notes": "네 가지 가설의 검증 요약입니다."
+    },
+    {
+      "id": "s20b",
+      "layout": "insight-proposal",
+      "theme": "light",
+      "eyebrow": "실무 인사이트 · 제안",
+      "title": "기업에 ‘결합 우선순위’ 대응 전략을 제안합니다",
+      "lead": "모든 취약점을 고칠 수 있는 기업이라도 **투자 대비 효과를 위해 보안 적정선을 선정**하고, **패치 순서**를 정해야 합니다.",
+      "columns": [
+        {
+          "kicker": "기존 관행의 한계",
+          "title": "CVSS 단독",
+          "accent": "#6B7280",
+          "body": "9.8점 동점 **2.1만 개**로 변별력 상실.\n긴급 패치(1%) 시 실제 공격 **95% 누락**."
+        },
+        {
+          "kicker": "확률 단독의 보완점",
+          "title": "EPSS 단독",
+          "accent": "#1D4ED8",
+          "body": "포착력은 3~5배 높지만,\n**5점대 저위험** 취약점이 상위에 혼입."
+        },
+        {
+          "kicker": "우리의 실무 제안",
+          "title": "결합 (CVSS ≥ 7 → EPSS)",
+          "accent": "#B45309",
+          "body": "7점 이상 필터 후 확률 순 정렬로\n**최고 포착률(23.5%) · 높은 심각도(8.97점)** 동시 달성."
+        }
+      ],
+      "roadmap": [
+        {
+          "tier": "1순위 · 즉시 패치",
+          "target": "CISA KEV 등재 취약점",
+          "desc": "실제 악용이 확인된 최우선 차단 대상",
+          "color": "#111827"
+        },
+        {
+          "tier": "2순위 · 긴급 대응 (1~5%)",
+          "target": "결합 방식 상위 (CVSS ≥ 7 & 고EPSS)",
+          "desc": "투자 대비 방어 효율이 가장 높은 핵심 구간",
+          "color": "#B45309"
+        },
+        {
+          "tier": "3순위 · 정기 패치",
+          "target": "나머지 고CVSS · 일반 취약점",
+          "desc": "호환성 검증 후 정기 배포 주기에 순차 적용",
+          "color": "#4B5563"
+        }
+      ],
+      "notes": "결론적으로 기업 보안팀에 KEV 즉시 차단, 결합 방식 긴급 대응, 나머지 정기 패치의 3단계 우선순위 프레임워크를 제안합니다."
+    },
+    {
+      "id": "s21",
+      "layout": "cover",
+      "theme": "dark",
+      "eyebrow": "팀 Ventura · 공은호, 남윤지",
+      "title": "감사합니다",
+      "subtitle": "QnA",
+      "metaText": "",
+      "notes": "이상으로 발표를 마치겠습니다. 감사합니다. 질문 받겠습니다."
+    }
+  ]
+}
+  </script>
+
+  <script>
+    (function () {
+      function esc(str) {
+        return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+      function fmt(str) {
+        return esc(str).replace(/\*\*([^*]+)\*\*/g, '<strong class="hl">$1</strong>');
+      }
+
+      function renderBarChartSvg(chart) {
+        const series = (chart && chart.series) || [];
+        const maxVal = Math.max(60, ...series.flatMap(s => [Number(s.cvss)||0, Number(s.epss)||0]));
+        const baseY = 295, maxH = 238, groupW = 195, barW = 82;
+        const bars = series.map((item, idx) => {
+          const gx = 10 + idx * groupW;
+          const cv = Number(item.cvss)||0, ep = Number(item.epss)||0;
+          const h1 = Math.max(4, Math.round((cv / maxVal) * maxH));
+          const h2 = Math.max(4, Math.round((ep / maxVal) * maxH));
+          const y1 = baseY - h1, y2 = baseY - h2;
+          const ratio = cv > 0 ? (ep / cv).toFixed(1) : '-';
+          return `
+            <g class="bar-group" data-tip="${esc(item.label)}: EPSS ${ep.toFixed(1)}% vs CVSS ${cv.toFixed(1)}% (약 ${ratio}배)">
+              <rect class="bar-rect" x="${gx}" y="${y1}" width="${barW}" height="${h1}" rx="4" fill="#9CA3AF"/>
+              <text x="${gx + barW/2}" y="${y1 - 9}" text-anchor="middle" font-size="17" font-weight="700" fill="#4B5563">${cv.toFixed(1)}%</text>
+              <rect class="bar-rect" x="${gx + barW + 10}" y="${y2}" width="${barW}" height="${h2}" rx="4" fill="var(--blue)"/>
+              <text x="${gx + barW + 10 + barW/2}" y="${y2 - 9}" text-anchor="middle" font-size="17.5" font-weight="800" fill="#141B29">${ep.toFixed(1)}%</text>
+              <rect x="${gx + barW + 25}" y="${Math.max(4, y2 - 44)}" width="52" height="22" rx="4" fill="#E8EEFD"/>
+              <text x="${gx + barW + 51}" y="${Math.max(19, y2 - 29)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#1D4ED8">${ratio}배</text>
+              <text x="${gx + barW + 5}" y="324" text-anchor="middle" font-size="17" font-weight="600" fill="#47505E">${esc(item.label)}</text>
+            </g>`;
+        }).join('');
+        return `<svg viewBox="0 0 600 365" width="100%" height="365">
+          ${bars}
+          <rect x="10" y="344" width="15" height="15" rx="3" fill="#9CA3AF"/>
+          <text x="33" y="356" font-size="14" fill="#47505E">CVSS(피해) 순</text>
+          <rect x="142" y="344" width="15" height="15" rx="3" fill="var(--blue)"/>
+          <text x="165" y="356" font-size="14" fill="#47505E">EPSS(확률) 순</text>
+          <text x="275" y="356" font-size="14" fill="#6B7280">${esc((chart && chart.legend) || '· 14달 평균 포착률')}</text>
+        </svg>`;
+      }
+
+      function renderCurveChartSvg(chart) {
+        const pts = (chart && chart.points) || [];
+        const maxGap = Math.max(40, ...pts.map(p => Number(p.gap)||0));
+        const xs = [64, 174, 326, 548];
+        const coords = pts.map((p, i) => ({ x: xs[i] || (64 + i*150), y: Math.round(270 - ((Number(p.gap)||0)/maxGap)*210), p }));
+        const d = coords.map((c, i) => (i === 0 ? `M ${c.x} ${c.y}` : `L ${c.x} ${c.y}`)).join(' ');
+        const p0 = coords[0], peak = coords[1];
+        const dots = coords.map((c, idx) => {
+          const isPeak = !!c.p.isPeak;
+          let lx = c.x, ly = c.y - 14, anchor = 'middle';
+          if (idx === 0) { lx = 44; ly = Math.min(256, c.y + 30); anchor = 'start'; }
+          else if (isPeak) { lx = c.x + 16; ly = Math.max(24, c.y - 8); anchor = 'start'; }
+          else if (idx === coords.length - 1) { lx = c.x; ly = Math.min(258, c.y + 30); anchor = 'end'; }
+          else { lx = c.x + 12; ly = Math.max(28, c.y - 8); anchor = 'start'; }
+          return `<g class="point-hit" data-tip="${esc(c.p.budget)}: EPSS가 CVSS보다 +${c.p.gap}%p 앞섬">
+            <circle cx="${c.x}" cy="${c.y}" r="16" fill="transparent"/>
+            <circle cx="${c.x}" cy="${c.y}" r="${isPeak ? 8.5 : 6}" fill="${isPeak ? 'var(--amber)' : '#94A3B8'}" stroke="#FFFFFF" stroke-width="2.2"/>
+            <text x="${lx}" y="${ly}" text-anchor="${anchor}" font-size="${isPeak ? 17 : 14.5}" font-weight="${isPeak ? 800 : 600}" fill="${isPeak ? 'var(--amber)' : '#47505E'}">${esc(c.p.label)}</text>
+          </g>`;
+        }).join('');
+        return `<svg viewBox="0 0 600 325" width="100%" height="325">
+          <!-- Shaded 9.8 Tie Zone (1% to 4.3%) -->
+          ${p0 && peak ? `
+            <rect x="${p0.x}" y="24" width="${peak.x - p0.x}" height="251" fill="rgba(180, 83, 9, 0.10)"/>
+            <text x="${(p0.x + peak.x)/2}" y="264" text-anchor="middle" font-size="12.5" font-weight="800" fill="#B45309">9.8점 동점 구간</text>
+          ` : ''}
+          <line x1="36" y1="24" x2="36" y2="275" stroke="#9CA3AF" stroke-width="2"/>
+          <line x1="36" y1="275" x2="572" y2="275" stroke="#9CA3AF" stroke-width="2"/>
+          ${peak ? `<line x1="${peak.x}" y1="${peak.y}" x2="${peak.x}" y2="275" stroke="#B45309" stroke-width="1.6" stroke-dasharray="5 4"/>` : ''}
+          <path class="curve-path" d="${d}" fill="none" stroke="var(--blue)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+          ${dots}
+          <text x="572" y="302" text-anchor="end" font-size="15" font-weight="600" fill="#47505E">${esc((chart && chart.xLabel) || '고칠 수 있는 양(예산) →')}</text>
+        </svg>`;
+      }
+
+      function renderH2MatrixSvg() {
+        return `<svg viewBox="0 0 430 295" width="100%" height="295" role="img" aria-label="가설 2 A그룹과 B그룹 2x2 사분면 비교">
+          <!-- Axis labels -->
+          <text x="235" y="286" text-anchor="middle" font-size="13.5" font-weight="700" fill="#47505E">공격 확률 (EPSS) →</text>
+          <text x="16" y="135" text-anchor="middle" font-size="13.5" font-weight="700" fill="#47505E" transform="rotate(-90 16 135)">피해 점수 (CVSS) →</text>
+          <!-- Column headers -->
+          <text x="145" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#6B7280">상위 10% 밖 (낮음)</text>
+          <text x="325" y="22" text-anchor="middle" font-size="13" font-weight="700" fill="#1D4ED8">상위 10% 안 (높음)</text>
+          <!-- Row labels -->
+          <text x="48" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="#47505E">9점</text>
+          <text x="48" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#47505E">이상</text>
+          <text x="48" y="196" text-anchor="middle" font-size="12.5" font-weight="700" fill="#47505E">9점</text>
+          <text x="48" y="212" text-anchor="middle" font-size="12.5" font-weight="700" fill="#47505E">미만</text>
+          <!-- Top-Left: B Group -->
+          <rect x="74" y="36" width="160" height="104" rx="8" fill="#E5E7EB" stroke="#6B7280" stroke-width="2"/>
+          <text x="154" y="72" text-anchor="middle" font-size="19" font-weight="800" fill="#374151">B 그룹</text>
+          <text x="154" y="96" text-anchor="middle" font-size="13.5" fill="#4B5563">점수 높음 · 확률 낮음</text>
+          <text x="154" y="118" text-anchor="middle" font-size="12.5" fill="#6B7280">(CVSS ≥ 9, 하위 90%)</text>
+          <!-- Top-Right: Both High -->
+          <rect x="246" y="36" width="160" height="104" rx="8" fill="#F3F4F6" stroke="#D1D5DB" stroke-width="1.2" stroke-dasharray="4 3"/>
+          <text x="326" y="92" text-anchor="middle" font-size="13.5" fill="#9CA3AF">둘 다 높음 (당연히 위험)</text>
+          <!-- Bottom-Left: Both Low -->
+          <rect x="74" y="152" width="160" height="104" rx="8" fill="#F3F4F6" stroke="#D1D5DB" stroke-width="1.2" stroke-dasharray="4 3"/>
+          <text x="154" y="208" text-anchor="middle" font-size="13.5" fill="#9CA3AF">둘 다 낮음</text>
+          <!-- Bottom-Right: A Group -->
+          <rect x="246" y="152" width="160" height="104" rx="8" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2.5"/>
+          <text x="326" y="188" text-anchor="middle" font-size="19" font-weight="800" fill="#1D4ED8">A 그룹</text>
+          <text x="326" y="212" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1E40AF">점수 낮음 · 확률 높음</text>
+          <text x="326" y="234" text-anchor="middle" font-size="12.5" fill="#1E40AF">(CVSS &lt; 9, 상위 10%)</text>
+        </svg>`;
+      }
+
+      function renderTable(table) {
+        if (!table) return '';
+        const aligns = table.aligns || [];
+        const ths = (table.headers || []).map((h, i) => `<th class="${aligns[i]==='right'?'num':''}">${esc(h)}</th>`).join('');
+        const trs = (table.rows || []).map(r => {
+          const cls = r.highlight === 'total' ? 'row-total' : (r.highlight === 'peach' ? 'row-peach' : '');
+          const tds = (r.cells || []).map((c, i) => {
+            if (c === '맞음') return `<td><span class="sum-badge pass">맞음</span></td>`;
+            if (c === '틀림') return `<td><span class="sum-badge fail">틀림</span></td>`;
+            return `<td class="${aligns[i]==='right'?'num':''}">${esc(c)}</td>`;
+          }).join('');
+          return `<tr class="${cls}">${tds}</tr>`;
+        }).join('');
+        return `<table class="data-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>${table.note ? `<p class="table-note">${fmt(table.note)}</p>` : ''}`;
+      }
+
+      function renderCallout(callout, isDark) {
+        if (!callout) return '';
+        const content = Array.isArray(callout.lines)
+          ? callout.lines.map(l => `<div>${fmt(l)}</div>`).join('')
+          : `<div>${fmt(callout.text || '')}</div>`;
+        return `<div class="callout${isDark ? ' dark-callout' : ''}"><span class="callout-label">${esc(callout.pill)}</span><div style="display:flex;flex-direction:column;gap:4px;">${content}</div></div>`;
+      }
+
+      function renderSlide(sl, idx, total) {
+        const dark = sl.theme === 'dark';
+        const header = `<div class="eyebrow">${esc(sl.eyebrow || '')}</div><h2 class="slide-title">${esc(sl.title || '')}</h2>${sl.lead ? `<p class="slide-lead">${fmt(sl.lead)}</p>` : ''}`;
+        const verdict = sl.verdict ? `<div class="verdict-tag ${sl.verdict.status === 'fail' ? 'fail' : 'pass'}">${esc(sl.verdict.text)}</div>` : '';
+        const arrowSvg = '<div class="flow-arrow" aria-hidden="true"><svg width="26" height="20" viewBox="0 0 32 24" fill="none"><path d="M2 12H27M27 12L19 5M27 12L19 19" stroke="#8C93A0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>';
+        const footerMark = (sl.layout === 'cover') ? '' : `<div class="slide-footer-mark">Ventura · ${String(idx+1).padStart(2,'0')} / ${String(total).padStart(2,'0')}</div>`;
+        const anchorHtml = sl.showAnchor ? `<div class="anchor-legend"><span class="anchor-chip"><span class="anchor-dot" style="background:#9CA3AF;"></span>CVSS(피해)</span><span class="anchor-chip"><span class="anchor-dot" style="background:var(--blue);"></span>EPSS(확률)</span><span class="anchor-chip"><span class="anchor-dot" style="background:var(--amber);"></span>결합(7점↑+확률)</span><span class="anchor-chip"><span class="anchor-dot" style="background:#111827;"></span>KEV(정답지)</span></div>` : '';
+
+        let body = '';
+        if (sl.layout === 'cover') {
+          body = `<div class="eyebrow">${esc(sl.eyebrow)}</div><h1 class="cover-title">${esc(sl.title)}</h1>${sl.subtitle ? `<p class="cover-sub">${esc(sl.subtitle)}</p>` : ''}${sl.metaText ? `<p class="cover-meta">${esc(sl.metaText)}</p>` : ''}`;
+        } else if (sl.layout === 'dark-break') {
+          const chipsHtml = Array.isArray(sl.chips) ? `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;">${sl.chips.map((ch, idx) => `<div style="padding:12px 22px;border-radius:8px;background:#1C263E;border:1.5px solid ${idx===2?'#F59E0B':(idx===1?'#60A5FA':'rgba(148,163,184,0.35)')};color:#FFFFFF;font-size:18px;font-weight:800;">${esc(ch)}</div>`).join('')}</div>` : '';
+          body = `<div class="eyebrow">${esc(sl.eyebrow)}</div><h2 class="break-title">${esc(sl.title)}</h2><div class="break-lines">${(sl.lines||[]).map(l=>`<p>${fmt(l)}</p>`).join('')}</div>${chipsHtml}${renderCallout(sl.callout, true)}`;
+        } else if (sl.layout === 'flow') {
+          const parts = (sl.cards||[]).map(c => `<div class="card flow-card">${c.step ? `<div class="step-num">${esc(c.step)}</div>` : ''}<div class="card-title">${esc(c.title)}</div><div class="card-body">${fmt(c.body)}</div></div>`).join(arrowSvg);
+          body = `${header}<div class="flow-row">${parts}</div>${renderCallout(sl.callout, false)}`;
+        } else if (sl.layout === 'term-cards') {
+          const cards = (sl.cards||[]).map(c => `<div class="card term-card"><div><div class="term-bar" style="background:${esc(c.barColor)};"></div><div class="term-acronym" style="color:${esc(c.titleColor)};">${esc(c.acronym)}</div>${c.fullEn?`<div class="term-full-en">${esc(c.fullEn)}</div>`:''}${c.fullKo?`<div class="term-full-ko">${esc(c.fullKo)}</div>`:''}<div class="term-subtitle">${esc(c.title)}</div><div class="card-body">${fmt(c.body)}</div></div><div class="term-analogy">${esc(c.analogy)}</div></div>`).join('');
+          body = `${header}<div class="grid-3" style="margin-top:6px;">${cards}</div>`;
+        } else if (sl.layout === 'case-compare') {
+          const cards = (sl.cases || []).map(c => `
+            <div class="case-card" style="border-top:4px solid ${esc(c.accent)};">
+              <div style="font-size:24px;font-weight:800;color:${esc(c.accent)};">${esc(c.name)}</div>
+              <div class="meter-row">
+                <div class="meter-top"><span style="color:#4B5563;">CVSS (피해 크기)</span><span style="color:#141B29;">${c.cvss} / 10점</span></div>
+                <div class="meter-track"><div class="meter-fill" style="width:${c.cvss * 10}%;background:#9CA3AF;"></div></div>
+              </div>
+              <div class="meter-row">
+                <div class="meter-top"><span style="color:var(--blue);">EPSS (30일 공격 확률)</span><span style="color:var(--blue);">${c.epss}%</span></div>
+                <div class="meter-track"><div class="meter-fill" style="width:${Math.max(4, c.epss)}%;background:var(--blue);"></div></div>
+              </div>
+              <div class="card-body" style="font-size:16px;">${esc(c.desc)}</div>
+              <div class="case-metaphor">${esc(c.metaphor)}</div>
+            </div>`).join('');
+          body = `${header}<div class="case-grid">${cards}</div>${renderCallout(sl.callout, false)}`;
+        } else if (sl.layout === 'method-sim') {
+          const tblRows = (sl.table.rows || []).map(r => {
+            const cls = r.highlight === 'peach' ? 'row-peach' : '';
+            const cve = r.cells[0];
+            const tds = r.cells.map((cell, ci) => {
+              const isNum = (sl.table.aligns || [])[ci] === 'right';
+              const slot = ci === 0 ? '<span class="sim-slot"></span>' : '';
+              return `<td class="${isNum ? 'num' : ''}">${esc(cell)}${slot}</td>`;
+            }).join('');
+            return `<tr class="${cls}" data-sim-cve="${esc(cve)}" data-cvss="${r.cvssNum}">${tds}</tr>`;
+          }).join('');
+          const ths = (sl.table.headers || []).map((h, ci) => `<th class="${(sl.table.aligns || [])[ci] === 'right' ? 'num' : ''}">${esc(h)}</th>`).join('');
+          const btns = (sl.methods || []).map(m => `
+            <button type="button" class="sim-btn-card" data-sim-key="${esc(m.key)}">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="font-size:18.5px;font-weight:800;color:${esc(m.color)};">${esc(m.title)}</span>
+                <span class="sim-res-pill">${esc(m.result)}</span>
+              </div>
+              <div style="font-size:15px;color:var(--text-sub);line-height:1.5;">${esc(m.desc)}</div>
+            </button>`).join('');
+          body = `${header}<div class="split-left-wide">
+            <div>
+              <table class="data-table" id="demoSimTable"><thead><tr>${ths}</tr></thead><tbody>${tblRows}</tbody></table>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px;">
+                <span id="demoSimStatus" style="font-size:14.5px;color:var(--text-muted);">${esc(sl.table.note)}</span>
+                <button type="button" class="sim-reset" id="demoSimReset" style="visibility:hidden;">초기화</button>
+              </div>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:14px;">${btns}</div>
+          </div>`;
+        } else if (sl.layout === 'editorial-cols') {
+          const cls = sl.columns === 2 ? 'ed-grid-2' : 'ed-grid-3';
+          const cols = (sl.items||[]).map(it => `<div class="ed-col"><div class="ed-kicker">${esc(it.kicker)}</div><div class="ed-title">${esc(it.title)}</div><div class="ed-body">${fmt(it.body)}</div>${it.code ? `<div class="code-line">${esc(it.code)}</div>` : ''}</div>`).join('');
+          body = `${header}<div class="${cls}">${cols}</div>${sl.conclusion ? `<p class="conclusion-text">${esc(sl.conclusion)}</p>` : ''}${renderCallout(sl.callout, false)}`;
+        } else if (sl.layout === 'methods-pipeline') {
+          const mCards = (sl.methods||[]).map(m => {
+            const steps = m.steps.map((st, i) => `<div class="pipe-step" style="border-left-color:${m.color};background:${m.bg};">${esc(st)}</div>`).join('<div class="pipe-down">↓</div>');
+            return `<div class="pipe-card"><div><div class="card-title" style="color:${m.color};font-size:23px;margin-bottom:4px;">${esc(m.title)}</div><div class="pipe-steps">${steps}</div></div><div style="font-size:15px;color:var(--text-sub);line-height:1.5;border-top:1px solid #ECEAE4;padding-top:12px;">${esc(m.summary)}</div></div>`;
+          }).join('');
+          body = `${header}<div class="grid-3">${mCards}</div>${renderCallout(sl.callout, false)}`;
+        } else if (sl.layout === 'h2-matrix') {
+          const rightCols = (sl.items||[]).map(it => `<div class="ed-col" style="padding-top:16px;"><div class="ed-kicker">${esc(it.kicker)}</div><div class="ed-title" style="font-size:20px;">${esc(it.title)}</div><div class="ed-body" style="font-size:15.5px;">${esc(it.body)}</div>${it.code ? `<div class="code-line">${esc(it.code)}</div>` : ''}</div>`).join('');
+          body = `${header}<div style="display:grid;grid-template-columns:440px 1fr;gap:42px;align-items:start;"><div>${renderH2MatrixSvg()}</div><div style="display:flex;flex-direction:column;gap:22px;">${rightCols}</div></div>${renderCallout(sl.callout, false)}`;
+        } else if (sl.layout === 'split-table') {
+          const tbl = `<div>${sl.tableCaption ? `<p style="font-size:16px;font-weight:700;margin-bottom:10px;">${esc(sl.tableCaption)}</p>` : ''}${renderTable(sl.table)}</div>`;
+          if (sl.tableSide === 'right') {
+            const cs = (sl.cards||[]).map(c => `<div class="card"><div class="card-title">${esc(c.title)}</div><div class="card-body">${fmt(c.body)}</div></div>`).join('');
+            body = `${header}<div class="split-right-wide"><div>${cs}</div>${tbl}</div>${renderCallout(sl.callout, false)}`;
+          } else if (sl.tableSide === 'left-stats') {
+            const sts = (sl.stats||[]).map(st => `<div><div class="big-stat-amber count-num" data-target="${esc(st.value)}" data-decimals="0">${esc(st.value)}</div><div style="font-size:15px;color:var(--text-sub);margin-top:6px;">${esc(st.label)}</div></div>`).join('');
+            body = `${header}<div class="split-left-wide" style="gap:42px;">${tbl}<div style="display:flex;flex-direction:column;gap:20px;"><div><div style="font-size:17px;font-weight:800;margin-bottom:6px;">${esc(sl.statsTitle)}</div><div style="font-size:15px;color:var(--text-sub);">${esc(sl.statsSub)}</div></div><div style="display:flex;gap:38px;">${sts}</div><p style="font-size:15.5px;color:var(--text-sub);line-height:1.55;">${esc(sl.statsNote)}</p>${verdict}</div></div>`;
+          } else {
+            const cs = (sl.cards||[]).map(c => `<div class="card" style="padding:20px 24px;"><div class="card-title" style="font-size:19px;">${esc(c.title)}</div><div class="card-body" style="font-size:15.5px;">${fmt(c.body)}</div></div>`).join('');
+            body = `${header}<div class="split-left-wide">${tbl}<div style="display:flex;flex-direction:column;gap:16px;">${cs}</div></div>`;
+          }
+        } else if (sl.layout === 'split-code') {
+          const cc = sl.codeCard || { title: '', items: [] };
+          const items = cc.items.map(it => `<div class="r-code-item"><div class="fn">${esc(it.fn)}</div><div class="desc">${esc(it.desc)}</div></div>`).join('');
+          body = `${header}<div class="split-left-wide"><div>${renderTable(sl.table)}</div><div class="card" style="padding:26px 28px;"><div class="card-title" style="font-size:21px;">${esc(cc.title)}</div>${items}</div></div>`;
+        } else if (sl.layout === 'bar-chart') {
+          const sts = (sl.stats||[]).map(st => `<div><div class="${st.style==='blue'?'big-stat-blue':'big-stat-dark'}">${esc(st.value)}</div><div style="font-size:15.5px;line-height:1.5;color:var(--text-sub);margin-top:4px;">${esc(st.label)}</div></div>`).join('');
+          body = `${header}<div class="split-left-wide" style="align-items:center;gap:40px;"><div class="chart-box" id="barChartBox"><div class="chart-tooltip" id="barTooltip"></div>${renderBarChartSvg(sl.chart)}</div><div style="display:flex;flex-direction:column;gap:20px;"><p style="font-size:16.5px;line-height:1.6;color:var(--text-sub);">${fmt(sl.analogy)}</p>${sts}${verdict}</div></div>`;
+        } else if (sl.layout === 'ab-compare') {
+          const a = sl.groupA, b = sl.groupB, r = sl.ratio;
+          body = `${header}<div class="ab-grid" style="display:grid;grid-template-columns:1fr 180px 1fr;align-items:center;gap:16px;margin-top:6px;">
+            <div class="card" style="padding:28px 30px;border-top:4px solid var(--blue);"><div style="font-size:24px;font-weight:800;color:var(--blue);margin-bottom:6px;">${esc(a.name)}</div><div style="font-size:15px;color:var(--text-sub);margin-bottom:6px;">${esc(a.cond)}</div><div style="font-size:15px;color:var(--text-main);margin-bottom:20px;">${esc(a.meta)}</div><div class="big-stat-blue count-num" data-target="${esc(a.value)}" data-decimals="${a.decimals}" data-suffix="${esc(a.suffix)}" style="font-size:58px;">${esc(a.value)}${esc(a.suffix)}</div><div style="font-size:15px;color:var(--text-muted);margin-top:8px;">${esc(a.sub)}</div></div>
+            <div style="text-align:center;"><div class="big-stat-amber count-num" data-target="${esc(r.value)}" data-decimals="${r.decimals}" data-suffix="${esc(r.suffix)}" style="font-size:54px;">${esc(r.value)}${esc(r.suffix)}</div><div style="font-size:15px;font-weight:600;color:var(--text-sub);margin-top:6px;">${esc(r.label)}</div></div>
+            <div class="card" style="padding:28px 30px;border-top:4px solid #6B7280;"><div style="font-size:24px;font-weight:800;color:#4B5563;margin-bottom:6px;">${esc(b.name)}</div><div style="font-size:15px;color:var(--text-sub);margin-bottom:6px;">${esc(b.cond)}</div><div style="font-size:15px;color:var(--text-main);margin-bottom:20px;">${esc(b.meta)}</div><div class="big-stat-dark count-num" data-target="${esc(b.value)}" data-decimals="${b.decimals}" data-suffix="${esc(b.suffix)}" style="font-size:58px;color:#4B5563;">${esc(b.value)}${esc(b.suffix)}</div><div style="font-size:15px;color:var(--text-muted);margin-top:8px;">${esc(b.sub)}</div></div>
+          </div><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:26px;gap:20px;"><div style="font-size:16px;line-height:1.65;color:var(--text-sub);">${(sl.footerLines||[]).map(l=>`<div>${fmt(l)}</div>`).join('')}</div>${verdict}</div>`;
+        } else if (sl.layout === 'curve-chart') {
+          const paras = (sl.paragraphs||[]).map(p => `<p style="font-size:16px;line-height:1.65;color:var(--text-sub);">${fmt(p)}</p>`).join('');
+          body = `${header}<div class="split-left-wide" style="gap:38px;"><div class="chart-box" id="curveChartBox"><p style="font-size:15.5px;font-weight:700;margin-bottom:4px;">${esc(sl.chart.title)}</p><p style="font-size:13.5px;color:#B45309;font-weight:600;margin-bottom:8px;">${esc(sl.chart.subtitle)}</p><div class="chart-tooltip" id="curveTooltip"></div>${renderCurveChartSvg(sl.chart)}<p class="table-note" style="margin-top:2px;">${esc(sl.chart.note)}</p></div><div style="display:flex;flex-direction:column;gap:16px;">${paras}${renderCallout(sl.callout, false)}${verdict}</div></div>`;
+        } else if (sl.layout === 'insight-proposal') {
+          const cards = (sl.columns || []).map((c, idx) => `
+            <div class="ins-card${idx === 2 ? ' highlight-proposal' : ''}" style="border-top:4px solid ${esc(c.accent)};">
+              <div style="font-size:13px;font-weight:800;color:${esc(c.accent)};letter-spacing:0.01em;">${esc(c.kicker)}</div>
+              <div style="font-size:20px;font-weight:800;color:var(--text-main);letter-spacing:-0.02em;">${esc(c.title)}</div>
+              <div class="card-body" style="font-size:15.5px;margin-top:2px;">${fmt(c.body)}</div>
+            </div>`).join('');
+          const steps = (sl.roadmap || []).map((rm, idx) => `
+            <div class="rm-step" style="border-left-color:${idx === 1 ? '#F59E0B' : (idx === 0 ? '#60A5FA' : '#94A3B8')};">
+              <div class="rm-tier" style="color:${idx === 1 ? '#FCD34D' : '#93B4FF'};">${esc(rm.tier)}</div>
+              <div class="rm-target">${esc(rm.target)}</div>
+              <div class="rm-desc">${esc(rm.desc)}</div>
+            </div>`).join('');
+          body = `${header}<div class="ins-grid">${cards}</div><div class="roadmap-box"><div class="roadmap-head">기업 보안팀을 위한 3단계 실무 패치 우선순위 프레임워크</div><div class="roadmap-steps">${steps}</div></div>`;
+        } else if (sl.layout === 'summary-table') {
+          const banner = `<div class="takeaway-banner">${(sl.conclusions||[]).map(c=>`<p>${esc(c)}</p>`).join('')}</div>`;
+          body = `${header}${renderTable(sl.table)}${banner}<p class="table-note" style="margin-top:16px;">${esc(sl.footnote)}</p>`;
+        }
+        return `<section class="slide${dark?' dark':''}${(sl.layout==='cover'||sl.layout==='dark-break')?' slide-cover':''}${idx===0?' active':''}">${anchorHtml}${body}${footerMark}</section>`;
+      }
+
+      const DECK = JSON.parse(document.getElementById('deck-data').textContent);
+      const slidesData = DECK.slides || [];
+      const total = slidesData.length;
+      const deckFrame = document.getElementById('deckFrame');
+      const stageViewport = document.getElementById('stageViewport');
+      deckFrame.innerHTML = slidesData.map((sl, i) => renderSlide(sl, i, total)).join('');
+
+      const slides = Array.from(deckFrame.querySelectorAll('.slide'));
+      let current = 0;
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const progressTrack = document.getElementById('progressTrack');
+      const progressFill = document.getElementById('progressFill');
+      const slideCounter = document.getElementById('slideCounter');
+      const overviewBtn = document.getElementById('overviewBtn');
+      const overviewOverlay = document.getElementById('overviewOverlay');
+      const overviewGrid = document.getElementById('overviewGrid');
+      const closeOverviewBtn = document.getElementById('closeOverviewBtn');
+      const notesBtn = document.getElementById('notesBtn');
+      const notesPanel = document.getElementById('notesPanel');
+      const closeNotesBtn = document.getElementById('closeNotesBtn');
+      const notesSlideMeta = document.getElementById('notesSlideMeta');
+      const notesTextarea = document.getElementById('notesTextarea');
+      const fullscreenBtn = document.getElementById('fullscreenBtn');
+      const timerDisplay = document.getElementById('timerDisplay');
+      const timerToggleBtn = document.getElementById('timerToggleBtn');
+      const timerResetBtn = document.getElementById('timerResetBtn');
+      const toast = document.getElementById('toast');
+
+      function showToast(msg) { toast.textContent = msg; toast.classList.add('show'); clearTimeout(showToast._t); showToast._t = setTimeout(() => toast.classList.remove('show'), 2000); }
+      function fitDeck() {
+        const r = stageViewport.getBoundingClientRect();
+        const pure = document.body.classList.contains('presentation-mode');
+        const scale = Math.min(Math.max(200, r.width - (pure?0:32))/1280, Math.max(112, r.height - (pure?0:24))/720);
+        deckFrame.style.transform = `translate(-50%,-50%) scale(${scale})`;
+      }
+
+      function triggerCountUps(elSlide) {
+        if (!document.body.classList.contains('anim-on')) return;
+        elSlide.querySelectorAll('.count-num').forEach((el, idx) => {
+          if (el._raf) cancelAnimationFrame(el._raf);
+          if (el._timer) clearTimeout(el._timer);
+          const target = parseFloat(el.dataset.target || '0');
+          if (isNaN(target)) return;
+          const decimals = parseInt(el.dataset.decimals || '0', 10);
+          const suffix = el.dataset.suffix || '';
+          el.textContent = (0).toFixed(decimals) + suffix;
+          el._timer = setTimeout(() => {
+            const start = performance.now(), dur = 1100;
+            function tick(now) {
+              const t = Math.min(1, (now - start) / dur);
+              const e = t === 1 ? 1 : 1 - Math.pow(2, -9 * t);
+              el.textContent = (target * e).toFixed(decimals) + suffix;
+              if (t < 1) el._raf = requestAnimationFrame(tick);
+              else el.textContent = target.toFixed(decimals) + suffix;
+            }
+            el._raf = requestAnimationFrame(tick);
+          }, 650 + idx * 160);
+        });
+      }
+
+      function updateChrome() {
+        progressFill.style.width = `${((current + 1) / total) * 100}%`;
+        slideCounter.textContent = `${current + 1} / ${total}`;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current >= total - 1;
+        const sl = slidesData[current] || {};
+        notesSlideMeta.textContent = `슬라이드 ${current + 1} · ${sl.eyebrow || ''}`;
+        notesTextarea.value = sl.notes || '';
+        overviewGrid.querySelectorAll('.thumb-card').forEach((c, i) => c.classList.toggle('current', i === current));
+      }
+
+      function goToSlide(idx) {
+        const nextIdx = Math.max(0, Math.min(total - 1, idx));
+        if (nextIdx === current && slides[current].classList.contains('active')) { updateChrome(); return; }
+        const fwd = nextIdx >= current;
+        slides.forEach(s => s.classList.remove('dir-next', 'dir-prev'));
+        slides[current].classList.add(fwd ? 'dir-prev' : 'dir-next');
+        slides[nextIdx].classList.add(fwd ? 'dir-next' : 'dir-prev');
+        void slides[nextIdx].offsetWidth;
+        slides[current].classList.remove('active');
+        current = nextIdx;
+        slides[current].classList.add('active');
+        updateChrome();
+        triggerCountUps(slides[current]);
+      }
+
+      prevBtn.addEventListener('click', () => goToSlide(current - 1));
+      nextBtn.addEventListener('click', () => goToSlide(current + 1));
+      progressTrack.addEventListener('click', e => {
+        const r = progressTrack.getBoundingClientRect();
+        goToSlide(Math.floor(Math.max(0, Math.min(0.999, (e.clientX - r.left)/r.width)) * total));
+      });
+
+      overviewGrid.innerHTML = slidesData.map((sl, i) => `
+        <button type="button" class="thumb-card${sl.theme==='dark'?' is-dark':''}" data-jump="${i}">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;opacity:0.78;"><span>${esc(sl.eyebrow)}</span><span>${String(i+1).padStart(2,'0')}</span></div>
+          <div style="font-size:14px;font-weight:800;line-height:1.35;">${esc((sl.title||'').replace(/\n/g,' '))}</div>
+        </button>`).join('');
+      overviewGrid.addEventListener('click', e => { const b = e.target.closest('.thumb-card'); if (b) { goToSlide(Number(b.dataset.jump)); toggleOverview(false); } });
+
+      function toggleOverview(force) { const o = force !== undefined ? force : !overviewOverlay.classList.contains('open'); overviewOverlay.classList.toggle('open', o); overviewBtn.classList.toggle('active', o); }
+      overviewBtn.addEventListener('click', () => toggleOverview());
+      closeOverviewBtn.addEventListener('click', () => toggleOverview(false));
+
+      function toggleNotes(force) { const o = force !== undefined ? force : !notesPanel.classList.contains('open'); notesPanel.classList.toggle('open', o); notesBtn.classList.toggle('active', o); requestAnimationFrame(fitDeck); }
+      notesBtn.addEventListener('click', () => toggleNotes());
+      closeNotesBtn.addEventListener('click', () => toggleNotes(false));
+
+      let tSec = 0, tInt = null;
+      timerToggleBtn.addEventListener('click', () => {
+        if (tInt) { clearInterval(tInt); tInt = null; timerToggleBtn.textContent = '시작'; }
+        else { tInt = setInterval(() => { tSec++; timerDisplay.textContent = `${String(Math.floor(tSec/60)).padStart(2,'0')}:${String(tSec%60).padStart(2,'0')}`; }, 1000); timerToggleBtn.textContent = '일시정지'; }
+      });
+      timerResetBtn.addEventListener('click', () => { if (tInt) clearInterval(tInt); tInt = null; tSec = 0; timerDisplay.textContent = '00:00'; timerToggleBtn.textContent = '시작'; });
+
+      function enterFs() {
+        toggleOverview(false); document.body.classList.add('presentation-mode'); fullscreenBtn.classList.add('active'); requestAnimationFrame(fitDeck);
+        try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+        showToast('전체화면 발표 모드 · Esc 또는 F 키로 종료');
+      }
+      function exitFs() {
+        document.body.classList.remove('presentation-mode'); fullscreenBtn.classList.remove('active');
+        try { const p = document.fullscreenElement && document.exitFullscreen && document.exitFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+        requestAnimationFrame(fitDeck);
+      }
+      fullscreenBtn.addEventListener('click', () => document.body.classList.contains('presentation-mode') ? exitFs() : enterFs());
+      document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('presentation-mode')) { document.body.classList.remove('presentation-mode'); fullscreenBtn.classList.remove('active'); requestAnimationFrame(fitDeck); } });
+
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { if (overviewOverlay.classList.contains('open')) toggleOverview(false); else if (document.body.classList.contains('presentation-mode')) exitFs(); return; }
+        if (overviewOverlay.classList.contains('open')) { if (e.key.toLowerCase() === 'g') toggleOverview(false); return; }
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goToSlide(current + 1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goToSlide(current - 1); }
+        else if (e.key.toLowerCase() === 'g') { e.preventDefault(); toggleOverview(); }
+        else if (e.key.toLowerCase() === 'n') { e.preventDefault(); toggleNotes(); }
+        else if (e.key.toLowerCase() === 'f') { e.preventDefault(); document.body.classList.contains('presentation-mode') ? exitFs() : enterFs(); }
+      });
+
+      function bindTip(boxId, tipId, sel) {
+        const box = document.getElementById(boxId), tip = document.getElementById(tipId);
+        if (!box || !tip) return;
+        box.querySelectorAll(sel).forEach(el => {
+          el.addEventListener('mouseenter', () => { tip.textContent = el.dataset.tip || ''; tip.classList.add('visible'); });
+          el.addEventListener('mousemove', e => {
+            const r = box.getBoundingClientRect();
+            tip.style.left = `${Math.max(110, Math.min(box.offsetWidth-110, (e.clientX-r.left)*(box.offsetWidth/r.width)))}px`;
+            tip.style.top = `${Math.max(40, (e.clientY-r.top)*(box.offsetHeight/r.height)-12)}px`;
+          });
+          el.addEventListener('mouseleave', () => tip.classList.remove('visible'));
+        });
+      }
+      // Bind 10-sec Method Simulator (s09b)
+      const simSlideCfg = slidesData.find(x => x.layout === 'method-sim');
+      const simBtns = Array.from(deckFrame.querySelectorAll('.sim-btn-card'));
+      const simTrs = Array.from(deckFrame.querySelectorAll('#demoSimTable tbody tr'));
+      const simStatus = document.getElementById('demoSimStatus');
+      const simReset = document.getElementById('demoSimReset');
+      let curSimKey = null;
+
+      function applyMethodSim(key) {
+        curSimKey = curSimKey === key ? null : key;
+        simBtns.forEach(b => b.classList.remove('active-cvss', 'active-epss', 'active-combo'));
+        if (!curSimKey) {
+          if (simStatus && simSlideCfg) { simStatus.textContent = simSlideCfg.table.note; simStatus.style.color = ''; simStatus.style.fontWeight = ''; }
+          if (simReset) simReset.style.visibility = 'hidden';
+          simTrs.forEach(tr => {
+            tr.classList.remove('sim-row-pick', 'sim-row-dim', 'sim-row-cutoff', 'pick-cvss', 'pick-epss', 'pick-combo');
+            const sl = tr.querySelector('.sim-slot'); if (sl) sl.innerHTML = '';
+          });
+          return;
+        }
+        const cfg = simSlideCfg && (simSlideCfg.methods || []).find(m => m.key === curSimKey);
+        if (!cfg) return;
+        const activeBtn = simBtns.find(b => b.dataset.simKey === curSimKey);
+        if (activeBtn) activeBtn.classList.add('active-' + curSimKey);
+        if (simStatus) { simStatus.textContent = `${cfg.title} (${cfg.result})`; simStatus.style.color = '#141B29'; simStatus.style.fontWeight = '700'; }
+        if (simReset) simReset.style.visibility = 'visible';
+        simTrs.forEach(tr => {
+          const cve = tr.dataset.simCve;
+          const cvss = parseFloat(tr.dataset.cvss || '0');
+          const slot = tr.querySelector('.sim-slot');
+          tr.classList.remove('sim-row-pick', 'sim-row-dim', 'sim-row-cutoff', 'pick-cvss', 'pick-epss', 'pick-combo');
+          if (cfg.cutoff && cvss < 7) {
+            tr.classList.add('sim-row-cutoff');
+            if (slot) slot.innerHTML = '<span class="sim-tag cut">7점 미만 제외</span>';
+          } else if (cfg.picks.includes(cve)) {
+            tr.classList.add('sim-row-pick', 'pick-' + curSimKey);
+            if (slot) slot.innerHTML = `<span class="sim-tag ${curSimKey}">선택</span>`;
+          } else {
+            tr.classList.add('sim-row-dim');
+            if (slot) slot.innerHTML = '';
+          }
+        });
+      }
+      simBtns.forEach(b => b.addEventListener('click', () => applyMethodSim(b.dataset.simKey)));
+      if (simReset) simReset.addEventListener('click', () => applyMethodSim(curSimKey));
+
+      bindTip('barChartBox', 'barTooltip', '.bar-group');
+      bindTip('curveChartBox', 'curveTooltip', '.point-hit');
+
+      /* =================================================================
+         Bulletproof Remote Sync Engine (3x WSS Broker Failover + Optional Firebase)
+         ================================================================= */
+      const WSS_BROKERS = [
+        { name: 'EMQX-WSS', url: 'wss://broker.emqx.io:8084/mqtt' },
+        { name: 'HiveMQ-WSS', url: 'wss://broker.hivemq.com:8884/mqtt' },
+        { name: 'Mosquitto-WSS', url: 'wss://test.mosquitto.org:8081/mqtt' }
+      ];
+
+      let remoteClient = null;
+      let fbPollTimer = null;
+      let heartbeatTimer = null;
+      let brokerIdx = 0;
+      let isRemoconMode = false;
+      let roomCode = '';
+      let firebaseBaseUrl = '';
+      let lastRemoteTs = 0;
+
+      const remoteBtn = document.getElementById('remoteBtn');
+      const remoteModalBg = document.getElementById('remoteModalBg');
+      const closeRemoteModalBtn = document.getElementById('closeRemoteModalBtn');
+      const audRoomCode = document.getElementById('audRoomCode');
+      const audCustomRoom = document.getElementById('audCustomRoom');
+      const audConnectBtn = document.getElementById('audConnectBtn');
+      const audFirebaseUrl = document.getElementById('audFirebaseUrl');
+      const audDot = document.getElementById('audDot');
+      const audModalDot = document.getElementById('audModalDot');
+      const audStatusText = document.getElementById('audStatusText');
+      const copyRemoconUrlBtn = document.getElementById('copyRemoconUrlBtn');
+      const openRemoconHereBtn = document.getElementById('openRemoconHereBtn');
+
+      const rcRoomInput = document.getElementById('rcRoomInput');
+      const rcConnectBtn = document.getElementById('rcConnectBtn');
+      const rcDot = document.getElementById('rcDot');
+      const rcStatusText = document.getElementById('rcStatusText');
+      const rcCurLabel = document.getElementById('rcCurLabel');
+      const rcAckLabel = document.getElementById('rcAckLabel');
+      const rcCurBox = document.getElementById('rcCurBox');
+      const rcCurScaler = document.getElementById('rcCurScaler');
+      const rcNextBox = document.getElementById('rcNextBox');
+      const rcNextScaler = document.getElementById('rcNextScaler');
+      const rcNextTitle = document.getElementById('rcNextTitle');
+      const rcPrevBtn = document.getElementById('rcPrevBtn');
+      const rcNextBtn = document.getElementById('rcNextBtn');
+      const rcCounter = document.getElementById('rcCounter');
+      const rcNotesArea = document.getElementById('rcNotesArea');
+      const rcSimBar = document.getElementById('rcSimBar');
+      const rcTimerDisplay = document.getElementById('rcTimerDisplay');
+      const rcTimerStartBtn = document.getElementById('rcTimerStartBtn');
+      const rcTimerResetBtn = document.getElementById('rcTimerResetBtn');
+      const rcResyncBtn = document.getElementById('rcResyncBtn');
+      const rcExitBtn = document.getElementById('rcExitBtn');
+      const rcFirebaseUrl = document.getElementById('rcFirebaseUrl');
+
+      function setConnStatus(state, text) {
+        [audDot, audModalDot, rcDot].forEach(d => {
+          if (!d) return;
+          d.classList.remove('ok', 'warn', 'err');
+          if (state) d.classList.add(state);
+        });
+        if (audStatusText) audStatusText.textContent = text;
+        if (rcStatusText) rcStatusText.textContent = text;
+      }
+
+      function topicFor(room, kind) {
+        return `ventura_deck_v2/${room}/${kind}`;
+      }
+
+      function cleanupTransport() {
+        if (remoteClient) { try { remoteClient.end(true); } catch (e) {} remoteClient = null; }
+        if (fbPollTimer) { clearInterval(fbPollTimer); fbPollTimer = null; }
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      }
+
+      function publishState(payload) {
+        payload.ts = Date.now();
+        if (firebaseBaseUrl) {
+          const url = `${firebaseBaseUrl.replace(/\/+$/, '')}/ventura_rooms/${encodeURIComponent(roomCode)}/cmd.json`;
+          fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+            .then(() => setConnStatus('ok', 'Firebase 연결됨'))
+            .catch(() => setConnStatus('err', 'Firebase 전송 실패'));
+          return;
+        }
+        if (remoteClient && remoteClient.connected) {
+          remoteClient.publish(topicFor(roomCode, 'cmd'), JSON.stringify(payload), { qos: 1, retain: true });
+        }
+      }
+
+      function publishAck(slideIndex) {
+        const ack = { slide: slideIndex, ts: Date.now() };
+        if (firebaseBaseUrl) {
+          const url = `${firebaseBaseUrl.replace(/\/+$/, '')}/ventura_rooms/${encodeURIComponent(roomCode)}/ack.json`;
+          fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ack) }).catch(() => {});
+          return;
+        }
+        if (remoteClient && remoteClient.connected) {
+          remoteClient.publish(topicFor(roomCode, 'ack'), JSON.stringify(ack), { qos: 0, retain: true });
+        }
+      }
+
+      function handleIncomingCommand(msg) {
+        if (!msg || !msg.ts || msg.ts <= lastRemoteTs) return;
+        lastRemoteTs = msg.ts;
+        if (typeof msg.slide === 'number' && msg.slide !== current) {
+          goToSlide(msg.slide, true);
+        }
+        if (msg.sim !== undefined) {
+          if (msg.sim === 'reset') {
+            if (curSimKey) applyMethodSim(curSimKey);
+          } else if (curSimKey !== msg.sim) {
+            curSimKey = null;
+            applyMethodSim(msg.sim);
+          }
+        }
+        publishAck(current);
+      }
+
+      function connectFirebase(room, fbUrl) {
+        cleanupTransport();
+        roomCode = room;
+        firebaseBaseUrl = fbUrl.trim();
+        setConnStatus('warn', 'Firebase 연결 중...');
+        const base = `${firebaseBaseUrl.replace(/\/+$/, '')}/ventura_rooms/${encodeURIComponent(roomCode)}`;
+        fbPollTimer = setInterval(() => {
+          const target = isRemoconMode ? `${base}/ack.json` : `${base}/cmd.json`;
+          fetch(target).then(r => r.json()).then(data => {
+            setConnStatus('ok', 'Firebase 무중단 연결됨');
+            if (!data) return;
+            if (isRemoconMode && typeof data.slide === 'number') {
+              if (rcAckLabel) rcAckLabel.textContent = `강의실 PC 확인됨: ${data.slide + 1} / ${total}`;
+            } else if (!isRemoconMode) {
+              handleIncomingCommand(data);
+            }
+          }).catch(() => setConnStatus('warn', 'Firebase 재시도 중...'));
+        }, 450);
+      }
+
+      function connectMqttWithFailover(room, startIdx) {
+        cleanupTransport();
+        roomCode = room;
+        firebaseBaseUrl = '';
+        if (typeof mqtt === 'undefined') {
+          setConnStatus('err', '오프라인 상태 (MQTT 미로드)');
+          return;
+        }
+        brokerIdx = startIdx % WSS_BROKERS.length;
+        const broker = WSS_BROKERS[brokerIdx];
+        setConnStatus('warn', `${broker.name} 연결 중...`);
+
+        let connectedOnce = false;
+        const clientId = `ventura_${isRemoconMode ? 'rc' : 'aud'}_${Math.random().toString(16).slice(2, 8)}`;
+        const client = mqtt.connect(broker.url, {
+          clientId,
+          clean: true,
+          connectTimeout: 4500,
+          reconnectPeriod: 1500,
+          keepalive: 20
+        });
+        remoteClient = client;
+
+        const failoverTimer = setTimeout(() => {
+          if (!connectedOnce && remoteClient === client) {
+            connectMqttWithFailover(room, brokerIdx + 1);
+          }
+        }, 4800);
+
+        client.on('connect', () => {
+          connectedOnce = true;
+          clearTimeout(failoverTimer);
+          setConnStatus('ok', `${broker.name} 연결됨 · 방 ${roomCode}`);
+          if (isRemoconMode) {
+            client.subscribe(topicFor(roomCode, 'ack'));
+            publishState({ slide: current });
+          } else {
+            client.subscribe(topicFor(roomCode, 'cmd'));
+            publishAck(current);
+          }
+        });
+
+        client.on('reconnect', () => setConnStatus('warn', '자동 재연결 중...'));
+        client.on('offline', () => setConnStatus('warn', '네트워크 대기 중...'));
+        client.on('error', () => setConnStatus('warn', '브로커 전환 준비 중...'));
+
+        client.on('message', (topic, buf) => {
+          try {
+            const data = JSON.parse(buf.toString());
+            if (isRemoconMode && topic.endsWith('/ack')) {
+              if (rcAckLabel && typeof data.slide === 'number') {
+                rcAckLabel.textContent = `강의실 PC 동기화 완료 (${data.slide + 1} / ${total})`;
+              }
+            } else if (!isRemoconMode && topic.endsWith('/cmd')) {
+              handleIncomingCommand(data);
+            }
+          } catch (e) {}
+        });
+
+        heartbeatTimer = setInterval(() => {
+          if (isRemoconMode && client.connected) {
+            publishState({ slide: current });
+          }
+        }, 12000);
+      }
+
+      function startSync(room, fbUrl) {
+        const cleanRoom = String(room || '').trim() || '4821';
+        roomCode = cleanRoom;
+        try { localStorage.setItem('ventura_room', cleanRoom); } catch (e) {}
+        if (audRoomCode) audRoomCode.textContent = cleanRoom;
+        if (audCustomRoom) audCustomRoom.value = cleanRoom;
+        if (rcRoomInput) rcRoomInput.value = cleanRoom;
+        if (fbUrl && fbUrl.trim().startsWith('https://')) {
+          try { localStorage.setItem('ventura_fb', fbUrl.trim()); } catch (e) {}
+          connectFirebase(cleanRoom, fbUrl.trim());
+        } else {
+          connectMqttWithFailover(cleanRoom, 0);
+        }
+      }
+
+      /* #remocon Presenter View Rendering */
+      function scalePreviewBox(box, scaler) {
+        if (!box || !scaler) return;
+        const r = box.getBoundingClientRect();
+        if (r.width <= 0) return;
+        scaler.style.transform = `scale(${r.width / 1280})`;
+      }
+
+      function renderRemoconView() {
+        if (!isRemoconMode) return;
+        const curSlide = slidesData[current];
+        const nextSlide = slidesData[current + 1];
+        rcCounter.textContent = `${current + 1} / ${total}`;
+        rcCurLabel.textContent = `현재 슬라이드 ${current + 1} / ${total} · ${curSlide ? (curSlide.eyebrow || '') : ''}`;
+        rcPrevBtn.disabled = current === 0;
+        rcNextBtn.disabled = current >= total - 1;
+        rcNotesArea.value = (curSlide && curSlide.notes) || '';
+
+        rcCurScaler.innerHTML = curSlide ? renderSlide(curSlide, current, total) : '';
+        if (nextSlide) {
+          rcNextTitle.textContent = `${current + 2}번 · ${(nextSlide.title || '').replace(/\n/g, ' ')}`;
+          rcNextScaler.innerHTML = renderSlide(nextSlide, current + 1, total);
+        } else {
+          rcNextTitle.textContent = '마지막 슬라이드입니다';
+          rcNextScaler.innerHTML = '<div style="width:1280px;height:720px;display:flex;align-items:center;justify-content:center;background:#131B2E;color:#94A3B8;font-size:32px;font-weight:700;">발표 종료</div>';
+        }
+        rcSimBar.classList.toggle('visible', !!(curSlide && curSlide.layout === 'method-sim'));
+        requestAnimationFrame(() => {
+          scalePreviewBox(rcCurBox, rcCurScaler);
+          scalePreviewBox(rcNextBox, rcNextScaler);
+        });
+      }
+
+      // Hook goToSlide to also push remote sync & update remocon view
+      const _origGoToSlide = goToSlide;
+      goToSlide = function (idx, fromRemote) {
+        _origGoToSlide(idx);
+        if (isRemoconMode) {
+          renderRemoconView();
+          if (!fromRemote) publishState({ slide: current });
+        } else if (!fromRemote && (remoteClient || firebaseBaseUrl)) {
+          publishAck(current);
+        }
+      };
+
+      // Mode switching via URL hash (#remocon or #remocon/4821)
+      function applyRouteMode() {
+        const hash = (window.location.hash || '').toLowerCase();
+        isRemoconMode = hash.startsWith('#remocon');
+        document.body.classList.toggle('is-remocon', isRemoconMode);
+        const parts = hash.split('/');
+        const hashRoom = parts[1] ? parts[1].replace(/[^a-z0-9_-]/gi, '') : '';
+        let savedRoom = '';
+        let savedFb = '';
+        try {
+          savedRoom = localStorage.getItem('ventura_room') || '';
+          savedFb = localStorage.getItem('ventura_fb') || '';
+        } catch (e) {}
+        const initRoom = hashRoom || savedRoom || String(Math.floor(1000 + Math.random() * 9000));
+        if (audFirebaseUrl && savedFb) audFirebaseUrl.value = savedFb;
+        if (rcFirebaseUrl && savedFb) rcFirebaseUrl.value = savedFb;
+        if (isRemoconMode) {
+          renderRemoconView();
+          startSync(initRoom, savedFb);
+        } else {
+          if (audRoomCode) audRoomCode.textContent = initRoom;
+          if (audCustomRoom) audCustomRoom.value = initRoom;
+          roomCode = initRoom;
+          requestAnimationFrame(fitDeck);
+        }
+      }
+
+      // Audience modal events
+      if (remoteBtn) remoteBtn.addEventListener('click', () => {
+        remoteModalBg.classList.add('open');
+        if (!remoteClient && !firebaseBaseUrl) startSync(roomCode || '4821', audFirebaseUrl.value);
+      });
+      if (closeRemoteModalBtn) closeRemoteModalBtn.addEventListener('click', () => remoteModalBg.classList.remove('open'));
+      if (audConnectBtn) audConnectBtn.addEventListener('click', () => {
+        startSync(audCustomRoom.value || roomCode, audFirebaseUrl.value);
+        showToast('원격 수신 방 연결을 갱신했습니다');
+      });
+      if (copyRemoconUrlBtn) copyRemoconUrlBtn.addEventListener('click', () => {
+        const url = `${window.location.origin}${window.location.pathname}#remocon/${roomCode}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => showToast('리모컨 주소 복사됨: #remocon/' + roomCode)).catch(() => showToast(url));
+        } else {
+          const ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); showToast('리모컨 주소 복사됨'); } catch (e) {}
+          ta.remove();
+        }
+      });
+      if (openRemoconHereBtn) openRemoconHereBtn.addEventListener('click', () => {
+        remoteModalBg.classList.remove('open');
+        try { window.location.hash = `#remocon/${roomCode}`; } catch (e) {}
+        isRemoconMode = true;
+        document.body.classList.add('is-remocon');
+        renderRemoconView();
+        startSync(roomCode || '4821', audFirebaseUrl.value);
+      });
+
+      // Remocon UI events
+      if (rcConnectBtn) rcConnectBtn.addEventListener('click', () => startSync(rcRoomInput.value, rcFirebaseUrl.value));
+      if (rcPrevBtn) rcPrevBtn.addEventListener('click', () => goToSlide(current - 1));
+      if (rcNextBtn) rcNextBtn.addEventListener('click', () => goToSlide(current + 1));
+      if (rcResyncBtn) rcResyncBtn.addEventListener('click', () => { publishState({ slide: current }); showToast('현재 슬라이드를 강의실 PC로 강제 전송했습니다'); });
+      if (rcExitBtn) rcExitBtn.addEventListener('click', () => {
+        try { window.location.hash = ''; } catch (e) {}
+        isRemoconMode = false;
+        document.body.classList.remove('is-remocon');
+        requestAnimationFrame(fitDeck);
+      });
+      if (rcNotesArea) rcNotesArea.addEventListener('input', () => { if (slidesData[current]) slidesData[current].notes = rcNotesArea.value; });
+      rcSimBar.querySelectorAll('[data-rc-sim]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          publishState({ slide: current, sim: btn.dataset.rcSim });
+          showToast('11번 시뮬레이터 조작 전송됨');
+        });
+      });
+
+      let rcSec = 0, rcInt = null;
+      if (rcTimerStartBtn) rcTimerStartBtn.addEventListener('click', () => {
+        if (rcInt) { clearInterval(rcInt); rcInt = null; rcTimerStartBtn.textContent = '타이머 시작'; }
+        else { rcInt = setInterval(() => { rcSec++; rcTimerDisplay.textContent = `${String(Math.floor(rcSec/60)).padStart(2,'0')}:${String(rcSec%60).padStart(2,'0')}`; }, 1000); rcTimerStartBtn.textContent = '일시정지'; }
+      });
+      if (rcTimerResetBtn) rcTimerResetBtn.addEventListener('click', () => { if (rcInt) clearInterval(rcInt); rcInt = null; rcSec = 0; rcTimerDisplay.textContent = '00:00'; rcTimerStartBtn.textContent = '타이머 시작'; });
+
+      window.addEventListener('hashchange', applyRouteMode);
+      window.addEventListener('resize', () => {
+        fitDeck();
+        if (isRemoconMode) {
+          scalePreviewBox(rcCurBox, rcCurScaler);
+          scalePreviewBox(rcNextBox, rcNextScaler);
+        }
+      });
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitDeck).observe(stageViewport);
+      updateChrome();
+      fitDeck();
+      applyRouteMode();
+    })();
+  </script>
+</body>
+</html>
