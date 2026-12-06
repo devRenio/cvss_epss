@@ -2154,6 +2154,11 @@
       document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('presentation-mode')) { document.body.classList.remove('presentation-mode'); fullscreenBtn.classList.remove('active'); requestAnimationFrame(fitDeck); } });
 
       document.addEventListener('keydown', e => {
+        const tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) {
+          if (e.key === 'Escape') e.target.blur();
+          return;
+        }
         if (e.key === 'Escape') { if (overviewOverlay.classList.contains('open')) toggleOverview(false); else if (document.body.classList.contains('presentation-mode')) exitFs(); return; }
         if (overviewOverlay.classList.contains('open')) { if (e.key.toLowerCase() === 'g') toggleOverview(false); return; }
         if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); goToSlide(current + 1); }
